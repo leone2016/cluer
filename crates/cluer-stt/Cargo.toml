@@ -1,0 +1,16 @@
+[package]
+name = "cluer-stt"
+description = "Speech-to-text en streaming (nube o local). Etapa 4."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+async-trait.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+futures.workspace = true

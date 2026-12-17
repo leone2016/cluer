@@ -1,0 +1,20 @@
+[package]
+name = "cluer"
+description = "Composition root: construye los adaptadores de la plataforma y arranca la UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+cluer-application.workspace = true
+cluer-cloak.workspace = true
+cluer-audio.workspace = true
+cluer-screen.workspace = true
+cluer-storage.workspace = true
+cluer-ui.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

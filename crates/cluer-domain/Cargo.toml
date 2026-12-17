@@ -1,0 +1,14 @@
+[package]
+name = "cluer-domain"
+description = "Entidades y puertos (traits) de Cluer. Sin dependencias de plataforma ni de UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+async-trait.workspace = true
+futures-core.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "cluer-ui"
+description = "Capa de presentación: overlay GTK4 + Relm4. No contiene lógica de negocio."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+cluer-application.workspace = true
+relm4.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+gdk4-win32.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gdk4-x11.workspace = true
+
+[lints]
+workspace = true

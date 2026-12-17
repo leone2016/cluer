@@ -1,0 +1,3 @@
+#!/bin/sh
+# Completo: quick + tests con cobertura mínima.
+exec cargo xtask ci

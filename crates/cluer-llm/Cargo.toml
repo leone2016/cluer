@@ -1,0 +1,16 @@
+[package]
+name = "cluer-llm"
+description = "Cliente LLM con streaming. Etapa 5."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+async-trait.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+futures.workspace = true

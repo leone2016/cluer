@@ -1,0 +1,3 @@
+[alias]
+# `cargo xtask <comando>`: puertas de calidad del proyecto (ver docs/CALIDAD.md)
+xtask = "run --quiet --package xtask --"

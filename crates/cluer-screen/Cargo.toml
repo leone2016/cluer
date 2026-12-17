@@ -1,0 +1,12 @@
+[package]
+name = "cluer-screen"
+description = "Captura de pantalla. Un módulo por plataforma."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+
+[lints]
+workspace = true

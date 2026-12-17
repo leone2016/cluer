@@ -1,0 +1,3 @@
+#!/bin/sh
+# Rápido (~segundos): formato, lint, tamaño de archivos y arquitectura.
+exec cargo xtask quick

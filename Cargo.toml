@@ -1,0 +1,87 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/cluer", "xtask"]
+# Sin GTK instalado, `cargo check` / `cargo test` sólo compilan el núcleo y los adaptadores.
+# La UI y el binario se compilan explícitamente: `cargo run -p cluer`.
+default-members = [
+    "crates/cluer-domain",
+    "crates/cluer-application",
+    "crates/cluer-cloak",
+    "crates/cluer-audio",
+    "crates/cluer-screen",
+    "crates/cluer-stt",
+    "crates/cluer-llm",
+    "crates/cluer-storage",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Internos
+cluer-domain      = { path = "crates/cluer-domain" }
+cluer-application = { path = "crates/cluer-application" }
+cluer-cloak       = { path = "crates/cluer-cloak" }
+cluer-audio       = { path = "crates/cluer-audio" }
+cluer-screen      = { path = "crates/cluer-screen" }
+cluer-stt         = { path = "crates/cluer-stt" }
+cluer-llm         = { path = "crates/cluer-llm" }
+cluer-storage     = { path = "crates/cluer-storage" }
+cluer-ui          = { path = "crates/cluer-ui" }
+
+# Externos
+thiserror    = "2"
+async-trait  = "0.1"
+futures-core = "0.3"
+futures      = "0.3"
+tokio        = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tracing      = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+relm4        = "0.9"
+gdk4-win32   = "0.9"
+gdk4-x11     = "0.9"
+objc2        = "0.6"
+objc2-app-kit    = "0.3"
+objc2-foundation = "0.3"
+windows      = "0.61"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LINTS (equivalente a tslint/eslint). Se aplican a TODOS los crates mediante
+# `[lints] workspace = true`. Ver docs/CALIDAD.md para la justificación de cada regla.
+# En CI/hooks se ejecuta clippy con `-D warnings`: cualquier warning rompe el build.
+# ─────────────────────────────────────────────────────────────────────────────
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# Grupos base
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# Límites de tamaño (umbral en clippy.toml): funciones ≤ 200 líneas
+too_many_lines = "deny"
+cognitive_complexity = "warn"
+
+# Robustez: nada de panics implícitos en código de producción (en tests se permiten, ver clippy.toml)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+indexing_slicing = "warn"
+undocumented_unsafe_blocks = "deny"
+
+# Ruido de pedantic que no aporta en este proyecto
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"

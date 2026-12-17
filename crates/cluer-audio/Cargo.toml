@@ -1,0 +1,13 @@
+[package]
+name = "cluer-audio"
+description = "Captura de audio: micrófono (canal Me) y audio del sistema (canal Them). Un módulo por plataforma."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
