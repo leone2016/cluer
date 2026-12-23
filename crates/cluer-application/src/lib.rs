@@ -11,6 +11,7 @@ pub use use_cases::{
     ask::AskAssistant,
     catalog::{LlmCatalog, ProviderCatalog, SetupError, SttCatalog},
     live_transcript::{LiveTranscript, TranscriptLine},
+    quick::{AutoSuggest, QuickAction},
     session::SessionController,
     transcription::{metered, start_transcription},
 };

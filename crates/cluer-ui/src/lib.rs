@@ -9,6 +9,7 @@ mod chat_view;
 mod icons;
 mod markdown;
 mod native_handle;
+mod permissions_view;
 mod style;
 mod transcript_view;
 mod view;

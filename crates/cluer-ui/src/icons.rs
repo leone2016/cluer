@@ -18,6 +18,7 @@ pub(crate) enum Icon {
     ArrowUp,
     ArrowLeft,
     Copy,
+    Pointer,
 }
 
 const HEAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="rgb(242,242,245)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#;
@@ -48,6 +49,7 @@ fn body(icon: Icon) -> &'static str {
         Icon::ArrowDown => r#"<path d="M12 5v14M6 13l6 6 6-6"/>"#,
         Icon::ArrowUp => r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#,
         Icon::ArrowLeft => r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#,
+        Icon::Pointer => r#"<path d="M5 3l6 17 2.5-7.5L21 10z"/><path d="M14 14l5 5"/>"#,
         Icon::Copy => {
             r#"<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 4.5A2.5 2.5 0 0 0 13.5 2h-8A2.5 2.5 0 0 0 3 4.5v8A2.5 2.5 0 0 0 5.5 15"/>"#
         }
@@ -86,6 +88,7 @@ fn fallback(icon: Icon) -> &'static str {
         Icon::ArrowDown => "↓",
         Icon::ArrowUp => "↑",
         Icon::ArrowLeft => "←",
+        Icon::Pointer => "⇱",
         Icon::Copy => "⧉",
     }
 }
@@ -134,6 +137,7 @@ mod tests {
             Icon::ArrowUp,
             Icon::ArrowLeft,
             Icon::Copy,
+            Icon::Pointer,
         ] {
             let s = svg(i);
             assert!(s.starts_with("<svg") && s.ends_with("</svg>"));

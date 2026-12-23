@@ -1,6 +1,7 @@
 //! Construcción de los widgets del overlay: barra tipo píldora + panel de respuesta/transcripción.
 //! Aquí no hay estado ni lógica: solo se crean widgets y se conectan señales a `AppMsg`.
 
+use cluer_application::{QuickAction, use_cases::permissions::PermissionRow};
 use relm4::{
     ComponentSender,
     gtk::{self, prelude::*},
@@ -31,6 +32,7 @@ pub struct AppWidgets {
     pub(crate) send_btn: gtk::Button,
     pub(crate) screen_btn: gtk::Button,
     pub(crate) cloak_btn: gtk::Button,
+    pub(crate) pass_btn: gtk::Button,
     pub(crate) logo_btn: gtk::Button,
     pub(crate) modes_btn: gtk::MenuButton,
     pub(crate) session_btn: gtk::Button,
@@ -39,6 +41,10 @@ pub struct AppWidgets {
     /// Zona central (chat o transcripción) entre el campo de texto y el menú.
     pub(crate) content: gtk::Box,
     pub(crate) header: gtk::Box,
+    pub(crate) panel_title: gtk::Label,
+    pub(crate) perm_box: gtk::Box,
+    /// Filas de permisos ya dibujadas.
+    pub(crate) perm_drawn: Vec<PermissionRow>,
     pub(crate) levels: gtk::Label,
     pub(crate) stack: gtk::Stack,
     pub(crate) chat_box: gtk::Box,
@@ -112,7 +118,30 @@ pub(crate) fn set_view_button(b: &gtk::Button, showing_transcript: bool) {
 
 fn modes_menu(names: &[String], sender: &ComponentSender<AppModel>) -> gtk::MenuButton {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    list.append(&gtk::Label::builder().label("Modo").xalign(0.0).css_classes(["cluer-panel-title"]).build());
+    let popover = gtk::Popover::builder().child(&list).css_classes(["cluer-menu"]).build();
+    list.append(
+        &gtk::Label::builder()
+            .label("ACCIONES RÁPIDAS")
+            .xalign(0.0)
+            .css_classes(["cluer-panel-title"])
+            .build(),
+    );
+    for action in QuickAction::ALL {
+        let b = gtk::Button::builder().label(action.label()).css_classes(["cluer-menu-item"]).build();
+        let (s, p) = (sender.clone(), popover.clone());
+        b.connect_clicked(move |_| {
+            p.popdown();
+            s.input(AppMsg::Quick(action));
+        });
+        list.append(&b);
+    }
+    list.append(
+        &gtk::Label::builder()
+            .label("MODO")
+            .xalign(0.0)
+            .css_classes(["cluer-panel-title", "cluer-menu-gap"])
+            .build(),
+    );
     let mut first: Option<gtk::CheckButton> = None;
     for (i, name) in names.iter().enumerate() {
         let check = gtk::CheckButton::with_label(name);
@@ -131,7 +160,20 @@ fn modes_menu(names: &[String], sender: &ComponentSender<AppModel>) -> gtk::Menu
         });
         list.append(&check);
     }
-    let popover = gtk::Popover::builder().child(&list).css_classes(["cluer-menu"]).build();
+    list.append(
+        &gtk::Label::builder()
+            .label("AJUSTES")
+            .xalign(0.0)
+            .css_classes(["cluer-panel-title", "cluer-menu-gap"])
+            .build(),
+    );
+    let perms = gtk::Button::builder().label("Permisos…").css_classes(["cluer-menu-item"]).build();
+    let (s, p) = (sender.clone(), popover.clone());
+    perms.connect_clicked(move |_| {
+        p.popdown();
+        s.input(AppMsg::ShowPermissions);
+    });
+    list.append(&perms);
     let b = gtk::MenuButton::builder().popover(&popover).css_classes(["cluer-icon"]).build();
     b.set_child(Some(&icons::image(Icon::Grid, ICON)));
     b
@@ -185,6 +227,7 @@ struct Bottom {
     ask_btn: gtk::Button,
     screen_btn: gtk::Button,
     cloak_btn: gtk::Button,
+    pass_btn: gtk::Button,
     modes_btn: gtk::MenuButton,
     session_btn: gtk::Button,
     view_btn: gtk::Button,
@@ -197,6 +240,7 @@ fn bottom_row(mode_names: &[String], sender: &ComponentSender<AppModel>) -> Bott
     let ask_btn = ask_button();
     let screen_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
     let cloak_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
+    let pass_btn = icon_button(Icon::Pointer, "Click-through");
     let modes_btn = modes_menu(mode_names, sender);
     let session_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
     let view_btn = gtk::Button::builder().css_classes(["cluer-view"]).build();
@@ -208,6 +252,7 @@ fn bottom_row(mode_names: &[String], sender: &ComponentSender<AppModel>) -> Bott
     let center = gtk::Box::builder().spacing(6).build();
     center.append(&screen_btn);
     center.append(&cloak_btn);
+    center.append(&pass_btn);
     center.append(&modes_btn);
     center.append(&gtk::Separator::builder().css_classes(["cluer-sep"]).build());
     center.append(&session_btn);
@@ -219,7 +264,18 @@ fn bottom_row(mode_names: &[String], sender: &ComponentSender<AppModel>) -> Bott
     row.append(&left);
     row.append(&center);
     row.append(&right);
-    Bottom { row, logo_btn, ask_btn, screen_btn, cloak_btn, modes_btn, session_btn, view_btn, new_chat_btn }
+    Bottom {
+        row,
+        logo_btn,
+        ask_btn,
+        screen_btn,
+        cloak_btn,
+        pass_btn,
+        modes_btn,
+        session_btn,
+        view_btn,
+        new_chat_btn,
+    }
 }
 
 /// Crea todo el árbol de widgets, lo pone en la ventana y conecta las señales.
@@ -245,7 +301,8 @@ pub(crate) fn build(
     // En medio: chat o transcripción.
     let levels = gtk::Label::builder().hexpand(true).xalign(1.0).css_classes(["cluer-level"]).build();
     let header = gtk::Box::builder().spacing(8).build();
-    header.append(&gtk::Label::builder().label("TRANSCRIPCIÓN").css_classes(["cluer-panel-title"]).build());
+    let panel_title = gtk::Label::builder().css_classes(["cluer-panel-title"]).build();
+    header.append(&panel_title);
     header.append(&levels);
 
     let chat_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).build();
@@ -261,6 +318,8 @@ pub(crate) fn build(
         .build();
     stack.add_named(&chat_scroll, Some("chat"));
     stack.add_named(&transcript_scroll, Some("transcript"));
+    let perm_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).build();
+    stack.add_named(&scroller(&perm_box), Some("permissions"));
 
     let notice = panel_label(&["cluer-notice"]);
     let status = gtk::Label::builder()
@@ -318,6 +377,7 @@ pub(crate) fn build(
     on_click(&bottom.ask_btn, sender, || AppMsg::Ask(None));
     on_click(&bottom.screen_btn, sender, || AppMsg::ToggleScreen);
     on_click(&bottom.cloak_btn, sender, || AppMsg::ToggleVisibility);
+    on_click(&bottom.pass_btn, sender, || AppMsg::ToggleClickThrough);
     on_click(&bottom.session_btn, sender, || AppMsg::ToggleSession);
     on_click(&bottom.view_btn, sender, || AppMsg::ToggleView);
     on_click(&bottom.new_chat_btn, sender, || AppMsg::NewChat);
@@ -330,6 +390,7 @@ pub(crate) fn build(
         send_btn,
         screen_btn: bottom.screen_btn,
         cloak_btn: bottom.cloak_btn,
+        pass_btn: bottom.pass_btn,
         logo_btn: bottom.logo_btn,
         modes_btn: bottom.modes_btn,
         session_btn: bottom.session_btn,
@@ -337,6 +398,9 @@ pub(crate) fn build(
         new_chat_btn: bottom.new_chat_btn,
         content,
         header,
+        panel_title,
+        perm_box,
+        perm_drawn: vec![],
         levels,
         stack,
         chat_box,

@@ -27,7 +27,7 @@ pub(crate) async fn ask(
     writeln!(out, "[{} · {}]", llm.backend_name(), llm.model()).map_err(|e| e.to_string())?;
     let assistant = AskAssistant::new(screen, llm.clone());
     let t0 = Instant::now();
-    let (req, warn) = assistant.build_request(&mode, &Transcript::default(), Some(question));
+    let (req, warn) = assistant.build_request(&mode, &Transcript::default(), Some(question), &[]);
     let capture = t0.elapsed();
     let image = req.images.first().map(|s| format!("{}×{}, {} KB", s.width, s.height, s.bytes.len() / 1024));
     if let Some(e) = warn {

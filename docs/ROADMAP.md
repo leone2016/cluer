@@ -164,25 +164,33 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] Prueba real con DeepSeek (`deepseek-flash`): lee bien la pantalla (2026-12-23)
 - [x] Prueba real con Gemini y medición al primer token (2026-12-23, con modo rápido, captura 1600 px):
       DeepSeek `deepseek-flash` 1,9 s · Gemini `gemini-3.5-flash-lite` 3,1 s · `gemini-3.6-flash` 8,3 s
-- [ ] Bajar el primer token a < 1,5 s: probar captura más pequeña (1280 px / recorte de la ventana activa) o enviar la imagen solo cuando haga falta
 - [x] Reducir la captura antes de enviarla: 1600 px JPEG con `sips` (1,8 MB → ~210 KB, 0,27 s en total)
-- [ ] Rediseño en una sola tarjeta (2026-12-23), pendiente de revisión visual: arriba el campo
+- [x] Rediseño en una sola tarjeta (2026-12-23), revisado en el Mac: arriba el campo
       "Pregunta lo que sea…" + ↵; en medio el chat (burbuja de la pregunta, respuesta en markdown,
       código con números de línea y botón copiar) o la transcripción; abajo el menú con "Preguntar ⌘↵",
       íconos SVG propios (captura sí/no, indetectable/visible con contorno punteado, modos, sesión),
       "Transcripción ↓ / Respuesta ↑" y "Nuevo chat ⌘R"
-- [ ] Enviar los turnos anteriores del chat al modelo (hoy cada pregunta va sola, sin historial)
-- [ ] "Ver captura": guardar la imagen enviada en cada turno y poder abrirla
-- [ ] Resaltado de sintaxis en los bloques de código
+- [x] Historial del chat: se reenvían las 3 últimas preguntas con su respuesta (solo texto)
+- [x] Click-through desde el menú, con atajo global ⌘⇧Espacio para volver (ver etapa 6)
 - [x] Pregunta escrita por la persona (campo de texto); ⌘↵ / Ctrl+↵ pregunta dentro de la ventana
 - [x] Respuesta con formato markdown (negrita, cursiva, código, títulos, viñetas)
-- [ ] Atajo global para "Preguntar" (etapa 6)
-- [ ] Anthropic (Claude) como proveedor con protocolo propio (opcional)
-- [ ] Sugerencia automática: final de "Ellos" + `looks_like_question` + `mode.auto_suggest`
-- [ ] Selector de modo (ya existe el desplegable) y editor de modos (prompt + documentos)
-- [ ] Acciones rápidas: "¿Qué digo?", "Preguntas de seguimiento", "Resumen"
+- [x] Sugerencia automática: frase final de "Ellos" que parece pregunta, en modos con `auto_suggest`
+      (Reunión, Ventas), sin respuesta en curso y con 10 s de pausa entre sugerencias
+- [x] Selector de modo en el menú ▦
+- [x] Acciones rápidas en el menú ▦: "¿Qué digo?", "Preguntas de seguimiento", "Resumen"
+- [ ] Probar en el Mac: historial ("¿y en Python?"), acciones rápidas y sugerencia automática en modo Reunión
 
-**Aceptación:** primer token en < 1,5 s; la respuesta tiene en cuenta la pantalla y la conversación.
+Pasan a otras etapas: el editor de modos (prompt + documentos) y el atajo global para "Preguntar"
+van a la etapa 6 (ajustes y atajos).
+
+### Mejoras opcionales (sin etapa fija)
+- [ ] Bajar el primer token a < 1,5 s: captura más pequeña (1280 px / recorte de la ventana activa) o imagen solo cuando haga falta
+- [ ] "Ver captura": guardar la imagen enviada en cada turno y poder abrirla
+- [ ] Resaltado de sintaxis en los bloques de código
+- [ ] Anthropic (Claude) como proveedor con protocolo propio
+
+**Aceptación:** la respuesta tiene en cuenta la pantalla y la conversación, y sigue el hilo del chat.
+Primer token medido: ~1,9 s con DeepSeek (el objetivo de < 1,5 s queda como mejora opcional).
 
 ---
 
@@ -190,27 +198,35 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [ ] `cluer-storage::sqlite` (`rusqlite`) en `dirs::data_dir()/cluer`
 - [ ] Resumen y acciones al terminar la sesión (llamada al LLM)
 - [ ] Historial de sesiones en la UI
-- [ ] Atajos globales con el crate `global-hotkey` (🍎 / 🪟 / 🐧X; 🐧W vía portal `GlobalShortcuts`)
-  - [ ] Mostrar/ocultar overlay · Preguntar · Mover ventana · Alternar click-through · Iniciar/detener sesión
+- [x] Atajos globales: puerto `GlobalHotkeys` + crate `cluer-hotkeys` con `global-hotkey` (🍎 / 🪟 / 🐧X)
+  - [x] Alternar click-through con ⌘⇧Espacio / Ctrl+Shift+Espacio (botón en el menú; sin atajo, se apaga solo a los 10 s)
+  - [ ] 🐧 Wayland vía portal `GlobalShortcuts`
+  - [ ] Mostrar/ocultar overlay · Preguntar (viene de la etapa 5) · Mover ventana · Iniciar/detener sesión
 
 ### Ajustes y permisos (primer arranque)
 Contexto: macOS pregunta cada permiso **una sola vez**; si no se responde o se rechaza, no vuelve a
 preguntar y hay que activarlo en Ajustes. El permiso queda a nombre de la app que lo pide (en
 desarrollo, la terminal; empaquetado, `Cluer.app`).
-- [ ] Puerto `PermissionChecker` en el dominio + un adaptador por SO (`macos.rs`, `windows.rs`, `linux.rs`)
+- [x] Puerto `PermissionChecker` en el dominio + crate `cluer-permissions` con un archivo por SO; textos y
+      reglas en `cluer-application::use_cases::permissions` (2026-12-23)
   - Estado de cada permiso: concedido / denegado / sin preguntar / no aplica en este SO
   - 🍎 Micrófono (`AVCaptureDevice`), Grabación de pantalla (`CGPreflightScreenCaptureAccess` /
-    `CGRequestScreenCaptureAccess`), Grabación de audio del sistema (probar a abrir el tap),
-    Accesibilidad para los atajos globales (`AXIsProcessTrusted`)
-  - 🪟 Micrófono en Privacidad de Windows · 🐧 portal de captura en Wayland y llavero (Secret Service) disponible
-- [ ] Pantalla de primer arranque: lista de permisos con su estado, botón "Pedir" y botón
-      "Abrir Ajustes" (enlace directo `x-apple.systempreferences:…?Privacy_ScreenCapture`, etc.)
-- [ ] Volver a comprobar los permisos al iniciar una sesión o al pulsar "Preguntar", con un aviso claro si falta alguno
+    `CGRequestScreenCaptureAccess`), audio del sistema sin consulta pública (se pide al abrir el tap).
+    Accesibilidad no hace falta: los atajos usan `RegisterEventHotKey`
+  - 🪟 Micrófono leído del registro (`ConsentStore\microphone`), sin probar en Windows · 🐧 nada que pedir
+- [ ] Página "Permisos" (▦ → Permisos…, y sola al arrancar si falta alguno): estado, "Pedir" y
+      "Abrir Ajustes"; se relee al volver a la ventana. Falta probarla en el Mac
+- [x] Volver a comprobar los permisos al iniciar una sesión o al pulsar "Preguntar", con un aviso claro si falta alguno
 - [ ] Pantalla de ajustes: proveedores (STT y asistente), API keys (guardar/borrar, sin mostrarlas), modelo, idiomas
+- [ ] Editor de modos: nombre, prompt, documentos de contexto, captura y sugerencia automática (viene de la etapa 5)
 - [ ] Cambiar proveedor y modelo del asistente **en tiempo de ejecución**: al iniciar la sesión y desde el
       panel de ajustes, sin reiniciar la app (la siguiente pregunta ya usa el nuevo modelo)
 - [ ] Guardar la configuración (no secretos) en `dirs::config_dir()/cluer/config.toml`; los secretos siguen en el llavero
 - [ ] La CLI avisa si falta un permiso y cómo darlo (ya avisa de la captura de pantalla)
+
+### Overlay: plegar y desplegar
+- [ ] Con el chat plegado (botón ←), poder desplegarlo sin preguntar: el ← pasa a ↓ "Desplegar"
+- [ ] Desplegar el chat al hacer clic en el campo de texto
 
 **Aceptación:** se puede usar toda la app sin ratón, las sesiones sobreviven a un reinicio y en el
 primer arranque la app pide (o explica cómo dar) todos los permisos que necesita.

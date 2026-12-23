@@ -5,7 +5,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use cluer_domain::{
     AdapterError,
     model::{ImageFormat, Screenshot},
-    ports::LlmRequest,
+    ports::{ChatRole, LlmRequest},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -24,14 +24,20 @@ pub(crate) fn request_body(model: &str, req: &LlmRequest, extra: Option<&Value>)
     user.extend(
         req.images.iter().map(|s| json!({ "type": "image_url", "image_url": { "url": data_url(s) } })),
     );
+    let mut messages = vec![json!({ "role": "system", "content": req.system })];
+    messages.extend(req.history.iter().map(|m| {
+        let role = match m.role {
+            ChatRole::User => "user",
+            ChatRole::Assistant => "assistant",
+        };
+        json!({ "role": role, "content": m.text })
+    }));
+    messages.push(json!({ "role": "user", "content": user }));
     let mut body = json!({
         "model": model,
         "stream": true,
         "max_tokens": req.max_tokens,
-        "messages": [
-            { "role": "system", "content": req.system },
-            { "role": "user", "content": user },
-        ],
+        "messages": messages,
     });
     if let (Some(Value::Object(extra)), Value::Object(body)) = (extra, &mut body) {
         body.extend(extra.clone());
@@ -140,7 +146,13 @@ mod tests {
             bytes: vec![1, 2, 3],
             taken_at: SystemTime::now(),
         };
-        LlmRequest { system: "sys".into(), user: "hola".into(), images: vec![shot; images], max_tokens: 99 }
+        LlmRequest {
+            system: "sys".into(),
+            history: vec![],
+            user: "hola".into(),
+            images: vec![shot; images],
+            max_tokens: 99,
+        }
     }
 
     #[test]
@@ -203,5 +215,19 @@ mod tests {
         assert!(
             matches!(http_error("x", 500, "<html>boom</html>"), AdapterError::Backend(m) if m.contains("<html>boom"))
         );
+    }
+
+    #[test]
+    fn history_goes_between_system_and_new_question() {
+        let mut r = req(0);
+        r.history = vec![
+            cluer_domain::ports::ChatMessage { role: ChatRole::User, text: "resuelve".into() },
+            cluer_domain::ports::ChatMessage { role: ChatRole::Assistant, text: "listo".into() },
+        ];
+        let body = request_body("m", &r, None);
+        let roles: Vec<&str> =
+            body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+        assert_eq!(roles, ["system", "user", "assistant", "user"]);
+        assert_eq!(body["messages"][2]["content"], "listo");
     }
 }

@@ -1,6 +1,7 @@
 //! Widgets del chat: burbuja de la pregunta (a la derecha) y respuesta en bloques
 //! (texto con formato y recuadros de código con números de línea y botón de copiar).
 
+use cluer_domain::ports::{ChatMessage, ChatRole};
 use relm4::gtk::{self, prelude::*};
 
 use crate::{
@@ -15,6 +16,20 @@ pub(crate) struct Turn {
     pub(crate) question: String,
     pub(crate) answer: String,
     pub(crate) with_screen: bool,
+}
+
+/// Turnos ya respondidos, como historial para el modelo.
+pub(crate) fn history(chat: &[Turn]) -> Vec<ChatMessage> {
+    chat.iter()
+        .filter(|t| !t.answer.is_empty())
+        .flat_map(|t| {
+            let question = if t.question.is_empty() { DEFAULT_QUESTION } else { &t.question };
+            [
+                ChatMessage { role: ChatRole::User, text: question.to_owned() },
+                ChatMessage { role: ChatRole::Assistant, text: t.answer.clone() },
+            ]
+        })
+        .collect()
 }
 
 /// Texto de la burbuja cuando no se escribió nada.
@@ -117,4 +132,21 @@ fn code_box(lang: &str, code: &str) -> gtk::Box {
     b.append(&header);
     b.append(&scroll);
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_skips_unanswered_turns() {
+        let chat = [
+            Turn { question: String::new(), answer: "di hola".into(), with_screen: true },
+            Turn { question: "y en python?".into(), answer: String::new(), with_screen: false },
+        ];
+        let h = history(&chat);
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0], ChatMessage { role: ChatRole::User, text: DEFAULT_QUESTION.into() });
+        assert_eq!(h[1].role, ChatRole::Assistant);
+    }
 }

@@ -15,9 +15,25 @@ use crate::{
 
 pub type TokenStream = Pin<Box<dyn Stream<Item = AdapterResult<String>> + Send>>;
 
+/// Quién dijo un mensaje anterior del chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatRole {
+    User,
+    Assistant,
+}
+
+/// Mensaje anterior del chat (solo texto; las capturas viejas no se reenvían).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatMessage {
+    pub role: ChatRole,
+    pub text: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct LlmRequest {
     pub system: String,
+    /// Turnos anteriores del chat, del más antiguo al más reciente.
+    pub history: Vec<ChatMessage>,
     pub user: String,
     pub images: Vec<Screenshot>,
     pub max_tokens: u32,

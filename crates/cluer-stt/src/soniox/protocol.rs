@@ -71,7 +71,12 @@ pub(crate) fn parse(text: &str) -> Result<Parsed, AdapterError> {
 
 /// Traduce los errores de Soniox a errores del dominio con un mensaje útil.
 pub(crate) fn error_for(code: u16, kind: Option<&str>, message: Option<&str>) -> AdapterError {
-    let detail = format!("{} ({code})", kind.or(message).unwrap_or("sin detalle"));
+    // El mensaje trae la causa concreta ("No audio received"…); el tipo solo la categoría.
+    let detail = match (message, kind) {
+        (Some(m), Some(k)) => format!("{m} [{k}] ({code})"),
+        (Some(t), None) | (None, Some(t)) => format!("{t} ({code})"),
+        (None, None) => format!("sin detalle ({code})"),
+    };
     match code {
         401 => AdapterError::PermissionDenied(format!("Soniox rechazó la API key: {detail}")),
         403 => AdapterError::PermissionDenied(format!("la API key de Soniox no tiene permiso: {detail}")),
@@ -174,6 +179,10 @@ mod tests {
             matches!(error_for(403, None, Some("m")), AdapterError::PermissionDenied(m) if m.contains("(403)"))
         );
         assert!(matches!(error_for(402, None, None), AdapterError::Backend(m) if m.contains("saldo")));
+        assert!(matches!(
+            error_for(400, Some("invalid_request"), Some("No audio received.")),
+            AdapterError::Backend(m) if m == "Soniox: No audio received. [invalid_request] (400)"
+        ));
         assert!(
             matches!(error_for(503, Some("service_unavailable"), None), AdapterError::Backend(m) if m.contains("service_unavailable"))
         );

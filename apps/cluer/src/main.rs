@@ -42,6 +42,8 @@ fn main() -> std::process::ExitCode {
         llm: LlmCatalog::new(cluer_llm::providers(), secrets),
         llm_settings: LlmSettings::default(),
         stt_settings: SttSettings::default(),
+        hotkeys: Box::new(cluer_hotkeys::GlobalHotkeyService::new()),
+        permissions: cluer_permissions::platform_checker(),
     };
 
     cluer_ui::run(deps);

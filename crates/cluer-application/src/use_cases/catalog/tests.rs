@@ -71,6 +71,7 @@ fn llm_picks_first_configured_provider_and_default_model() {
     assert_eq!(client.model(), "modelo-por-defecto");
     assert!(
         block_on(client.stream(LlmRequest {
+            history: vec![],
             system: String::new(),
             user: String::new(),
             images: vec![],

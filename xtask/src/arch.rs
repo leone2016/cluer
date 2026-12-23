@@ -16,6 +16,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("cluer-llm", &["cluer-domain"]),
     ("cluer-storage", &["cluer-domain"]),
     ("cluer-secrets", &["cluer-domain"]),
+    ("cluer-hotkeys", &["cluer-domain"]),
+    ("cluer-permissions", &["cluer-domain"]),
     (
         "cluer-cli",
         &[
@@ -26,6 +28,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "cluer-audio",
             "cluer-llm",
             "cluer-screen",
+            "cluer-permissions",
         ],
     ),
     ("cluer-ui", &["cluer-domain", "cluer-application"]),
@@ -41,6 +44,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "cluer-llm",
             "cluer-storage",
             "cluer-secrets",
+            "cluer-hotkeys",
+            "cluer-permissions",
             "cluer-ui",
         ],
     ),

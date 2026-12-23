@@ -10,6 +10,8 @@ window.cluer-overlay { background: transparent; }
     padding: 5px;
 }
 .cluer-frame.cloaked { border-color: rgba(255, 255, 255, 0.92); }
+/* Click-through: más transparente, para que se note que los clics pasan de largo. */
+.cluer-frame.passthrough { opacity: 0.55; }
 
 .cluer-bar {
     background-color: rgba(104, 104, 110, 0.94);
@@ -90,6 +92,25 @@ popover.cluer-menu > contents {
     border-radius: 14px;
     padding: 10px;
 }
+button.cluer-menu-item {
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 8px;
+    padding: 6px 10px;
+    color: #f2f2f5;
+}
+button.cluer-menu-item:hover { background-color: rgba(255, 255, 255, 0.12); }
+.cluer-menu-gap { margin-top: 8px; }
+.cluer-perm-row {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+.cluer-perm-title { font-weight: 700; }
+.cluer-ok { color: #8fe3a8; font-size: 12px; }
+.cluer-bad { color: #ff9b8f; font-size: 12px; }
+.cluer-warn { color: #ffd27a; font-size: 12px; }
 tooltip {
     background-color: rgba(10, 10, 12, 0.96);
     color: #ffffff;

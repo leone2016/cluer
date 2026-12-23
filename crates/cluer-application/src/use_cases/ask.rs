@@ -5,10 +5,23 @@ use std::sync::Arc;
 use cluer_domain::{
     AdapterError,
     model::{CaptureTarget, Mode, ScreenshotPolicy, Transcript},
-    ports::{LlmClient, LlmRequest, ScreenCapturer, TokenStream},
+    ports::{ChatMessage, ChatRole, LlmClient, LlmRequest, ScreenCapturer, TokenStream},
 };
 
 use crate::prompt;
+
+/// Mensajes anteriores que se reenvían (3 preguntas con su respuesta): suficiente para
+/// seguir el hilo sin disparar el coste ni la latencia.
+pub const MAX_HISTORY_MESSAGES: usize = 6;
+
+/// Los últimos mensajes del chat, empezando siempre por una pregunta.
+fn recent_history(history: &[ChatMessage]) -> Vec<ChatMessage> {
+    let mut start = history.len().saturating_sub(MAX_HISTORY_MESSAGES);
+    while history.get(start).is_some_and(|m| m.role != ChatRole::User) {
+        start += 1;
+    }
+    history.get(start..).map(<[ChatMessage]>::to_vec).unwrap_or_default()
+}
 
 #[derive(Debug)]
 pub struct AskAssistant {
@@ -27,6 +40,7 @@ impl AskAssistant {
         mode: &Mode,
         transcript: &Transcript,
         question: Option<&str>,
+        history: &[ChatMessage],
     ) -> (LlmRequest, Option<AdapterError>) {
         let mut images = vec![];
         let mut warn = None;
@@ -38,6 +52,7 @@ impl AskAssistant {
         }
         let req = LlmRequest {
             system: prompt::system_prompt(mode),
+            history: recent_history(history),
             user: prompt::user_prompt(transcript, question, !images.is_empty()),
             images,
             max_tokens: 1024,
@@ -50,8 +65,9 @@ impl AskAssistant {
         mode: &Mode,
         transcript: &Transcript,
         question: Option<&str>,
+        history: &[ChatMessage],
     ) -> Result<TokenStream, AdapterError> {
-        let (req, _warn) = self.build_request(mode, transcript, question);
+        let (req, _warn) = self.build_request(mode, transcript, question, history);
         self.llm.stream(req).await
     }
 }
@@ -106,7 +122,12 @@ mod tests {
         let uc = AskAssistant::new(Arc::new(FakeScreen(true)), Arc::new(EchoLlm));
         let mode = Mode::builtins().remove(0); // OnAsk
         let out: Vec<String> = block_on(async {
-            uc.execute(&mode, &Transcript::default(), None).await.unwrap().map(|r| r.unwrap()).collect().await
+            uc.execute(&mode, &Transcript::default(), None, &[])
+                .await
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+                .await
         });
         assert_eq!(out.concat(), "img=1");
     }
@@ -115,7 +136,7 @@ mod tests {
     fn never_policy_skips_capture() {
         let uc = AskAssistant::new(Arc::new(FakeScreen(false)), Arc::new(EchoLlm));
         let mode = Mode::builtins().into_iter().find(|m| m.screenshot == ScreenshotPolicy::Never).unwrap();
-        let (req, warn) = uc.build_request(&mode, &Transcript::default(), None);
+        let (req, warn) = uc.build_request(&mode, &Transcript::default(), None, &[]);
         assert!(req.images.is_empty() && warn.is_none());
         assert!(format!("{uc:?}").contains("AskAssistant"));
         assert_eq!(FakeScreen(true).backend_name(), "fake");
@@ -126,8 +147,34 @@ mod tests {
     fn continues_without_screenshot_on_error() {
         let uc = AskAssistant::new(Arc::new(FakeScreen(false)), Arc::new(EchoLlm));
         let mode = Mode::builtins().remove(0);
-        let (req, warn) = uc.build_request(&mode, &Transcript::default(), Some("hola"));
+        let (req, warn) = uc.build_request(&mode, &Transcript::default(), Some("hola"), &[]);
         assert!(req.images.is_empty());
         assert!(matches!(warn, Some(AdapterError::PermissionDenied(_))));
+    }
+
+    fn msg(role: ChatRole, text: &str) -> ChatMessage {
+        ChatMessage { role, text: text.into() }
+    }
+
+    #[test]
+    fn sends_only_recent_history_starting_with_a_question() {
+        let mut h = vec![];
+        for i in 0..5 {
+            h.push(msg(ChatRole::User, &format!("p{i}")));
+            h.push(msg(ChatRole::Assistant, &format!("r{i}")));
+        }
+        let recent = recent_history(&h);
+        assert_eq!(recent.len(), MAX_HISTORY_MESSAGES);
+        assert_eq!(recent.first(), Some(&msg(ChatRole::User, "p2")));
+        // Si el corte cae en una respuesta, se salta hasta la siguiente pregunta.
+        let odd = &h[1..8];
+        let recent = recent_history(odd);
+        assert_eq!(recent.first(), Some(&msg(ChatRole::User, "p1")));
+        assert!(recent_history(&[]).is_empty());
+
+        let uc = AskAssistant::new(Arc::new(FakeScreen(false)), Arc::new(EchoLlm));
+        let mode = Mode::builtins().remove(0);
+        let (req, _) = uc.build_request(&mode, &Transcript::default(), Some("y en python?"), &h);
+        assert_eq!(req.history.len(), MAX_HISTORY_MESSAGES);
     }
 }

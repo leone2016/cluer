@@ -71,7 +71,13 @@ fn provider(base_url: &str, needs_key: bool) -> CompatProvider {
 }
 
 fn req() -> LlmRequest {
-    LlmRequest { system: "s".into(), user: "¿qué hay en pantalla?".into(), images: vec![], max_tokens: 10 }
+    LlmRequest {
+        system: "s".into(),
+        history: vec![],
+        user: "¿qué hay en pantalla?".into(),
+        images: vec![],
+        max_tokens: 10,
+    }
 }
 
 const SSE: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\n\

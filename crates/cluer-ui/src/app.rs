@@ -1,24 +1,31 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use cluer_application::{
-    LiveTranscript, LlmCatalog, SessionController, SttCatalog, metered, start_transcription,
-    use_cases::session::{STT_SAMPLE_RATE, SessionError},
+    AutoSuggest, LiveTranscript, LlmCatalog, QuickAction, SessionController, SttCatalog, metered,
+    start_transcription,
+    use_cases::{
+        permissions::{self, PermissionRow},
+        session::{STT_SAMPLE_RATE, SessionError},
+    },
 };
 use cluer_domain::{
     model::{AudioChannel, AudioFrame, Mode, ScreenshotPolicy, TranscriptEvent},
-    ports::{CloakFeature, LlmSettings, ScreenCapturer, SpeechToText, SttSettings, Support, WindowCloak},
+    ports::{
+        CloakFeature, GlobalHotkeys, HotkeyAction, HotkeyBinding, LlmSettings, Permission, PermissionChecker,
+        ScreenCapturer, SpeechToText, SttSettings, Support, WindowCloak,
+    },
 };
 use futures::StreamExt;
 use relm4::{
     ComponentParts, ComponentSender, SimpleComponent,
-    gtk::{self, prelude::*},
+    gtk::{self, glib, prelude::*},
 };
 
 use crate::{
     ask,
     chat_view::{self, Turn},
     icons::{self, Icon},
-    native_handle, style, transcript_view,
+    native_handle, permissions_view, style, transcript_view,
     view::{self, AppWidgets, ChatDrawn, Drawn, set_class},
 };
 
@@ -38,6 +45,10 @@ pub struct AppDeps {
     /// Proveedores del asistente y sus API keys.
     pub llm: LlmCatalog,
     pub llm_settings: LlmSettings,
+    /// Permisos del sistema (micrófono, pantalla, audio del sistema).
+    pub permissions: Box<dyn PermissionChecker>,
+    /// Atajos de teclado globales.
+    pub hotkeys: Box<dyn GlobalHotkeys>,
 }
 
 /// Qué muestra el panel bajo la barra.
@@ -45,6 +56,7 @@ pub struct AppDeps {
 pub(crate) enum PanelView {
     Answer,
     Transcript,
+    Permissions,
 }
 
 /// Interruptores de la barra.
@@ -75,9 +87,17 @@ pub struct AppModel {
     level_me: u8,
     level_them: u8,
     live: LiveTranscript,
+    /// Cuándo sugerir solo, al oír una pregunta de "Ellos".
+    auto: AutoSuggest,
     /// Conversación con el asistente; la última respuesta se completa en streaming.
     chat: Vec<Turn>,
     answering: bool,
+    /// Los clics atraviesan el overlay.
+    click_through: bool,
+    /// Atajo global para salir del click-through; `None` si no se pudo registrar.
+    pass_hotkey: Option<String>,
+    /// Estado de los permisos (se vuelve a leer al volver a la ventana).
+    perm_rows: Vec<PermissionRow>,
     /// Proveedor y modelo de la última pregunta, para el pie del panel.
     assistant: String,
 }
@@ -94,10 +114,21 @@ pub enum AppMsg {
     /// Alterna el panel entre la respuesta y la transcripción.
     ToggleView,
     ClosePanel,
+    ShowPermissions,
+    RequestPermission(Permission),
+    OpenPermissionSettings(Permission),
+    /// Volver a leer los permisos (al volver a Cluer o tras pedir uno).
+    RefreshPermissions,
+    /// Activar o desactivar que los clics atraviesen el overlay (botón o atajo global).
+    ToggleClickThrough,
+    /// Fin del click-through con tiempo (cuando no hay atajo global).
+    EndClickThrough,
     /// Vaciar la conversación con el asistente.
     NewChat,
     /// Preguntar al asistente, con texto escrito o sin él.
     Ask(Option<String>),
+    /// Acción rápida del menú (¿Qué digo?, seguimiento, resumen).
+    Quick(QuickAction),
     ModeChanged(u32),
     /// Volumen 0–100 de un canal.
     Level(AudioChannel, u8),
@@ -151,6 +182,15 @@ impl SimpleComponent for AppModel {
             let s = sender.clone();
             window.connect_map(move |_| s.input(AppMsg::Mapped));
         }
+        {
+            // Al volver a Cluer (p. ej. desde Ajustes del Sistema) se releen los permisos.
+            let s = sender.clone();
+            window.connect_is_active_notify(move |w| {
+                if w.is_active() {
+                    s.input(AppMsg::RefreshPermissions);
+                }
+            });
+        }
         let model = AppModel {
             deps,
             window: window.clone(),
@@ -164,19 +204,43 @@ impl SimpleComponent for AppModel {
             level_me: 0,
             level_them: 0,
             live: LiveTranscript::default(),
+            auto: AutoSuggest::default(),
             chat: vec![],
             answering: false,
+            click_through: false,
+            pass_hotkey: None,
+            perm_rows: vec![],
             assistant: String::new(),
         };
+        let mut model = model;
+        model.pass_hotkey = register_hotkeys(&*model.deps.hotkeys, &sender);
         ComponentParts { model, widgets }
     }
 
     fn update(&mut self, msg: AppMsg, sender: ComponentSender<Self>) {
         match msg {
-            AppMsg::Mapped => self.apply_cloak(),
+            AppMsg::Mapped => {
+                self.apply_cloak();
+                self.refresh_permissions();
+                if permissions::needs_attention(&self.perm_rows) {
+                    self.view = PanelView::Permissions;
+                }
+            }
+            AppMsg::ShowPermissions => {
+                self.refresh_permissions();
+                self.view = PanelView::Permissions;
+                self.flags.panel_closed = false;
+            }
+            AppMsg::RequestPermission(p) => self.request_permission(p, &sender),
+            AppMsg::OpenPermissionSettings(p) => {
+                if let Err(e) = self.deps.permissions.open_settings(p) {
+                    self.notify(e.to_string());
+                }
+            }
+            AppMsg::RefreshPermissions => self.refresh_permissions(),
             AppMsg::ModeChanged(i) => self.mode_idx = usize::try_from(i).unwrap_or(0),
             AppMsg::Notice(s) => self.notify(s),
-            AppMsg::Transcript(ev) => self.live.apply(ev),
+            AppMsg::Transcript(ev) => self.on_transcript(ev, &sender),
             AppMsg::Level(AudioChannel::Me, l) => self.level_me = l,
             AppMsg::Level(AudioChannel::Them, l) => self.level_them = l,
             AppMsg::ToggleSession => self.toggle_session(&sender),
@@ -186,14 +250,20 @@ impl SimpleComponent for AppModel {
                 self.flags.panel_closed = false;
                 self.view = match self.view {
                     PanelView::Answer => PanelView::Transcript,
-                    PanelView::Transcript => PanelView::Answer,
+                    PanelView::Transcript | PanelView::Permissions => PanelView::Answer,
                 };
             }
             AppMsg::ClosePanel => {
                 self.flags.panel_closed = true;
                 self.notice.clear();
             }
-            AppMsg::Ask(q) => self.ask(q, &sender),
+            AppMsg::Ask(q) => {
+                let q = q.map(|q| q.trim().to_owned()).filter(|q| !q.is_empty());
+                self.ask(q.clone().unwrap_or_default(), q, &sender);
+            }
+            AppMsg::Quick(a) => self.ask(a.label().into(), a.prompt().map(str::to_owned), &sender),
+            AppMsg::ToggleClickThrough => self.set_click_through(!self.click_through, &sender),
+            AppMsg::EndClickThrough => self.set_click_through(false, &sender),
             AppMsg::NewChat => {
                 if !self.answering {
                     self.chat.clear();
@@ -214,17 +284,26 @@ impl SimpleComponent for AppModel {
         }
     }
 
-    fn update_view(&self, w: &mut AppWidgets, _sender: ComponentSender<Self>) {
+    fn update_view(&self, w: &mut AppWidgets, sender: ComponentSender<Self>) {
         self.draw_bar(w);
         let transcript = self.view == PanelView::Transcript;
-        let show =
-            !self.flags.panel_closed && (transcript || !self.chat.is_empty() || !self.notice.is_empty());
+        let page = self.view != PanelView::Answer;
+        let show = !self.flags.panel_closed && (page || !self.chat.is_empty() || !self.notice.is_empty());
         w.content.set_visible(show);
         w.back_btn.set_visible(show);
-        w.stack.set_visible_child_name(if transcript { "transcript" } else { "chat" });
-        w.stack.set_visible(transcript || !self.chat.is_empty());
-        w.header.set_visible(transcript);
-        w.levels.set_visible(self.running);
+        w.stack.set_visible_child_name(match self.view {
+            PanelView::Answer => "chat",
+            PanelView::Transcript => "transcript",
+            PanelView::Permissions => "permissions",
+        });
+        w.stack.set_visible(page || !self.chat.is_empty());
+        w.header.set_visible(page);
+        w.panel_title.set_label(if transcript { "TRANSCRIPCIÓN" } else { "PERMISOS" });
+        w.levels.set_visible(transcript && self.running);
+        if w.perm_drawn != self.perm_rows {
+            permissions_view::fill(&w.perm_box, &self.perm_rows, &sender);
+            w.perm_drawn.clone_from(&self.perm_rows);
+        }
         w.levels.set_label(&format!("Yo {}  Ellos {}", bar(self.level_me), bar(self.level_them)));
         self.draw_chat(w);
         w.transcript.set_markup(&transcript_view::markup(&self.live.lines(transcript_view::VISIBLE_LINES)));
@@ -336,6 +415,17 @@ impl AppModel {
         w.new_chat_btn.set_sensitive(!self.answering);
         w.send_btn.set_sensitive(!self.answering);
         w.logo_btn.set_tooltip_text(Some(&self.cloak_status));
+        set_class(&w.pass_btn, "active", self.click_through);
+        set_class(&w.frame, "passthrough", self.click_through);
+        w.pass_btn.set_tooltip_text(Some(&match &self.pass_hotkey {
+            Some(keys) => {
+                format!("Click-through: los clics atraviesan Cluer. Actívalo y desactívalo con {keys}")
+            }
+            None => format!(
+                "Click-through durante {} s (no hay atajo global en este sistema)",
+                CLICK_THROUGH_FALLBACK.as_secs()
+            ),
+        }));
         w.modes_btn.set_tooltip_text(Some(&format!("Modo: {}", self.mode_name())));
     }
 
@@ -358,11 +448,15 @@ impl AppModel {
             self.notify("No hay ningún modo seleccionado.".into());
             return;
         };
+        // Se avisa pero no se bloquea: sin permiso, ese canal llega en silencio.
+        let warn =
+            permissions::missing(&*self.deps.permissions, &[Permission::Microphone, Permission::SystemAudio]);
         self.notice.clear();
         match self.deps.session.start(mode) {
             Ok(report) => {
                 self.running = true;
                 self.live = LiveTranscript::default();
+                self.auto.reset();
                 let failed: Vec<String> = report.failed.iter().map(|(c, e)| format!("{c:?}: {e}")).collect();
                 let stt = match self.deps.stt.build(&self.deps.stt_settings) {
                     Ok(stt) => Some(stt),
@@ -379,6 +473,9 @@ impl AppModel {
                         self.notify(format!("Sesión degradada. Fallos: {}", failed.join(" | ")));
                     }
                 }
+                if let Some(warn) = warn {
+                    self.notify(warn);
+                }
                 for (ch, rx) in self.deps.session.take_frame_receivers() {
                     spawn_channel(ch, rx, stt.clone(), sender);
                 }
@@ -389,6 +486,39 @@ impl AppModel {
             Err(e) => self.notify(e.to_string()),
         }
     }
+}
+
+/// Sin atajo global, el click-through se apaga solo pasado este tiempo
+/// (si no, no habría forma de volver a hacer clic en Cluer).
+const CLICK_THROUGH_FALLBACK: Duration = Duration::from_secs(10);
+
+/// Registra los atajos globales; devuelve el texto del atajo de click-through si funcionó.
+fn register_hotkeys(hotkeys: &dyn GlobalHotkeys, sender: &ComponentSender<AppModel>) -> Option<String> {
+    let bindings = HotkeyBinding::defaults();
+    let s = sender.clone();
+    let handler = Box::new(move |action| match action {
+        HotkeyAction::ToggleClickThrough => s.input(AppMsg::ToggleClickThrough),
+    });
+    match hotkeys.register(&bindings, handler) {
+        Ok(()) => bindings
+            .iter()
+            .find(|b| b.action == HotkeyAction::ToggleClickThrough)
+            .map(|b| b.label(cfg!(target_os = "macos"))),
+        Err(e) => {
+            tracing::warn!(error = %e, "sin atajos globales");
+            None
+        }
+    }
+}
+
+/// Error de transcripción de un canal: al registro y al panel, con el nombre del canal.
+fn channel_error(sender: &ComponentSender<AppModel>, ch: AudioChannel, e: &impl std::fmt::Display) {
+    let who = match ch {
+        AudioChannel::Me => "Yo (micrófono)",
+        AudioChannel::Them => "Ellos (audio del sistema)",
+    };
+    tracing::warn!(canal = who, error = %e, "fallo en la transcripción");
+    sender.input(AppMsg::Notice(format!("Transcripción de {who}: {e}")));
 }
 
 /// Medidor + transcripción de un canal. El audio pasa por el medidor y sigue hacia el STT.
@@ -415,11 +545,11 @@ fn spawn_channel(
                 while let Some(ev) = events.next().await {
                     match ev {
                         Ok(ev) => s.input(AppMsg::Transcript(ev)),
-                        Err(e) => s.input(AppMsg::Notice(format!("Transcripción {ch:?}: {e}"))),
+                        Err(e) => channel_error(&s, ch, &e),
                     }
                 }
             }
-            Err(e) => s.input(AppMsg::Notice(format!("Transcripción {ch:?}: {e}"))),
+            Err(e) => channel_error(&s, ch, &e),
         }
     });
 }
@@ -445,7 +575,25 @@ impl AppModel {
         self.cloak_status = lines.join("\n");
     }
 
-    fn ask(&mut self, question: Option<String>, sender: &ComponentSender<Self>) {
+    /// Pasa el evento a la transcripción y, si toca, sugiere qué responder sin que se pida.
+    fn on_transcript(&mut self, ev: TranscriptEvent, sender: &ComponentSender<Self>) {
+        let suggest = self
+            .deps
+            .modes
+            .get(self.mode_idx)
+            .is_some_and(|mode| self.auto.should_suggest(mode, &ev, self.answering));
+        let heard = match &ev {
+            TranscriptEvent::Final(u) => u.text.clone(),
+            TranscriptEvent::Partial { .. } => String::new(),
+        };
+        self.live.apply(ev);
+        if suggest {
+            self.ask(format!("Sugerencia para: «{heard}»"), None, sender);
+        }
+    }
+
+    /// `bubble` es lo que se ve en el chat; `question`, lo que se envía (`None` = "¿qué digo?").
+    fn ask(&mut self, bubble: String, question: Option<String>, sender: &ComponentSender<Self>) {
         if self.answering {
             return;
         }
@@ -462,10 +610,16 @@ impl AppModel {
         };
         if !self.flags.with_screen {
             mode.screenshot = ScreenshotPolicy::Never;
+        } else if let Some(warn) =
+            permissions::missing(&*self.deps.permissions, &[Permission::ScreenRecording])
+        {
+            // Sin permiso la captura falla igual: se pregunta solo con la conversación.
+            mode.screenshot = ScreenshotPolicy::Never;
+            self.notify(warn);
         }
-        let question = question.map(|q| q.trim().to_owned()).filter(|q| !q.is_empty());
+        let history = chat_view::history(&self.chat);
         self.chat.push(Turn {
-            question: question.clone().unwrap_or_default(),
+            question: bubble,
             answer: String::new(),
             with_screen: mode.screenshot != ScreenshotPolicy::Never,
         });
@@ -474,7 +628,36 @@ impl AppModel {
         self.answering = true;
         self.view = PanelView::Answer;
         self.flags.panel_closed = false;
-        ask::spawn(self.deps.screen.clone(), llm, mode, self.live.transcript().clone(), question, sender);
+        let q = ask::Question { mode, transcript: self.live.transcript().clone(), text: question, history };
+        ask::spawn(self.deps.screen.clone(), llm, q, sender);
+    }
+
+    fn set_click_through(&mut self, on: bool, sender: &ComponentSender<Self>) {
+        if on == self.click_through {
+            return;
+        }
+        let wref = native_handle::window_ref(&self.window);
+        if let Err(e) = self.deps.cloak.set_click_through(&wref, on) {
+            return self.notify(format!("Click-through: {e}"));
+        }
+        self.click_through = on;
+        if on && self.pass_hotkey.is_none() {
+            let s = sender.clone();
+            glib::timeout_add_local_once(CLICK_THROUGH_FALLBACK, move || s.input(AppMsg::EndClickThrough));
+        }
+    }
+
+    fn refresh_permissions(&mut self) {
+        self.perm_rows = permissions::rows(&*self.deps.permissions);
+    }
+
+    fn request_permission(&mut self, p: Permission, sender: &ComponentSender<Self>) {
+        if let Err(e) = self.deps.permissions.request(p) {
+            return self.notify(e.to_string());
+        }
+        // La respuesta llega cuando la persona contesta el aviso del sistema.
+        let s = sender.clone();
+        glib::timeout_add_local_once(Duration::from_secs(2), move || s.input(AppMsg::RefreshPermissions));
     }
 
     fn toggle_visibility(&mut self) {
