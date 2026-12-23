@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use cluer_domain::{
     AdapterError,
     model::{AudioChannel, Secret},
-    ports::{ProviderKind, SpeechToText, SttProvider, SttProviderInfo, SttSession, SttSettings},
+    ports::{Provider, ProviderInfo, ProviderKind, SpeechToText, SttProvider, SttSession, SttSettings},
 };
 
 /// Soniox cierra la conexión tras 20 s sin actividad; mandamos keepalive antes.
@@ -28,9 +28,9 @@ impl Default for SonioxProvider {
     }
 }
 
-impl SttProvider for SonioxProvider {
-    fn info(&self) -> SttProviderInfo {
-        SttProviderInfo {
+impl Provider for SonioxProvider {
+    fn info(&self) -> ProviderInfo {
+        ProviderInfo {
             id: "soniox",
             name: "Soniox",
             kind: ProviderKind::Cloud,
@@ -39,7 +39,9 @@ impl SttProvider for SonioxProvider {
             available: true,
         }
     }
+}
 
+impl SttProvider for SonioxProvider {
     fn create(
         &self,
         settings: &SttSettings,

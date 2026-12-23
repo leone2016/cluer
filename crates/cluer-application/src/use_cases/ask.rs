@@ -92,6 +92,9 @@ mod tests {
         fn backend_name(&self) -> &'static str {
             "echo"
         }
+        fn model(&self) -> &'static str {
+            "eco-1"
+        }
         async fn stream(&self, req: LlmRequest) -> Result<TokenStream, AdapterError> {
             let n = req.images.len();
             Ok(Box::pin(stream::iter(vec![Ok("img=".to_string()), Ok(n.to_string())])))
@@ -116,7 +119,7 @@ mod tests {
         assert!(req.images.is_empty() && warn.is_none());
         assert!(format!("{uc:?}").contains("AskAssistant"));
         assert_eq!(FakeScreen(true).backend_name(), "fake");
-        assert_eq!(EchoLlm.backend_name(), "echo");
+        assert_eq!((EchoLlm.backend_name(), EchoLlm.model()), ("echo", "eco-1"));
     }
 
     #[test]

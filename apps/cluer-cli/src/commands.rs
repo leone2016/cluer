@@ -8,10 +8,10 @@ use std::{
     time::Duration,
 };
 
-use cluer_application::{SttCatalog, start_transcription};
+use cluer_application::{ProviderCatalog, SttCatalog, start_transcription};
 use cluer_domain::{
     model::{AudioChannel, AudioFrame, Secret, TranscriptEvent},
-    ports::{ProviderKind, SttSettings},
+    ports::{Provider, ProviderKind, SttSettings},
 };
 use futures::StreamExt;
 
@@ -22,7 +22,7 @@ const CHUNK: usize = SAMPLE_RATE as usize / 10;
 
 type Out<'a> = &'a mut dyn Write;
 
-pub(crate) fn list(catalog: &SttCatalog, out: Out<'_>) -> Result<(), String> {
+pub(crate) fn list<P: ?Sized + Provider>(catalog: &ProviderCatalog<P>, out: Out<'_>) -> Result<(), String> {
     for p in catalog.list() {
         let kind = match p.kind {
             ProviderKind::Cloud => "nube",
@@ -53,12 +53,21 @@ pub(crate) fn read_key(input: &mut dyn BufRead) -> Result<Secret, String> {
     Ok(Secret::new(line))
 }
 
-pub(crate) fn save_key(catalog: &SttCatalog, id: &str, key: &Secret, out: Out<'_>) -> Result<(), String> {
+pub(crate) fn save_key<P: ?Sized + Provider>(
+    catalog: &ProviderCatalog<P>,
+    id: &str,
+    key: &Secret,
+    out: Out<'_>,
+) -> Result<(), String> {
     catalog.save_api_key(id, key).map_err(|e| e.to_string())?;
     writeln!(out, "Clave de {id} guardada en el llavero del sistema.").map_err(|e| e.to_string())
 }
 
-pub(crate) fn delete_key(catalog: &SttCatalog, id: &str, out: Out<'_>) -> Result<(), String> {
+pub(crate) fn delete_key<P: ?Sized + Provider>(
+    catalog: &ProviderCatalog<P>,
+    id: &str,
+    out: Out<'_>,
+) -> Result<(), String> {
     catalog.delete_api_key(id).map_err(|e| e.to_string())?;
     writeln!(out, "Clave de {id} borrada.").map_err(|e| e.to_string())
 }

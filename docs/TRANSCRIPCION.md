@@ -48,7 +48,7 @@ cargo run -p cluer-cli -- stt probar                      # micrófono, Ctrl+C p
 cargo run -p cluer-cli -- stt probar --wav charla.wav --idiomas es,en
 cargo run -p cluer-cli -- stt borrar-clave soniox
 ```
-El micrófono en macOS usa `sox` (`brew install sox`). La primera vez macOS pedirá permiso de micrófono a la terminal.
+El micrófono es nativo (`cpal`), sin programas extra. La primera vez macOS pedirá permiso de micrófono a la terminal.
 
 ## Proveedores
 

@@ -31,6 +31,11 @@ impl Transcript {
         self.utterances.push(u);
     }
 
+    /// Conserva solo los fragmentos para los que `keep` devuelve `true` (en orden).
+    pub fn retain(&mut self, keep: impl FnMut(&Utterance) -> bool) {
+        self.utterances.retain(keep);
+    }
+
     pub fn utterances(&self) -> &[Utterance] {
         &self.utterances
     }

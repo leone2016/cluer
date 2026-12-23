@@ -1,15 +1,16 @@
 //! `cluer-cli`: gestionar API keys y probar la transcripción sin la interfaz gráfica.
 
 mod args;
+mod ask;
 mod commands;
 mod wav;
 
 use std::{io::Write, process::ExitCode, sync::Arc, time::Duration};
 
-use cluer_application::SttCatalog;
+use cluer_application::{LlmCatalog, SttCatalog};
 use cluer_secrets::KeyringSecretStore;
 
-use crate::args::Command;
+use crate::args::{Command, Family};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -30,16 +31,26 @@ async fn run(argv: &[String], out: &mut dyn Write) -> Result<(), String> {
     if command == Command::Help {
         return write!(out, "{}", args::USAGE).map_err(|e| e.to_string());
     }
-    let secrets = KeyringSecretStore::platform().map_err(|e| e.to_string())?;
-    let catalog = SttCatalog::new(cluer_stt::providers(), Arc::new(secrets));
+    let secrets: Arc<KeyringSecretStore> =
+        Arc::new(KeyringSecretStore::platform().map_err(|e| e.to_string())?);
+    let catalog = SttCatalog::new(cluer_stt::providers(), secrets.clone());
+    let llm = LlmCatalog::new(cluer_llm::providers(), secrets);
     match command {
         Command::Help => Ok(()),
-        Command::ListProviders => commands::list(&catalog, out),
-        Command::SaveKey(id) => {
+        Command::ListProviders(Family::Stt) => commands::list(&catalog, out),
+        Command::ListProviders(Family::Llm) => commands::list(&llm, out),
+        Command::SaveKey(family, id) => {
             let key = commands::read_key(&mut std::io::stdin().lock())?;
-            commands::save_key(&catalog, &id, &key, out)
+            match family {
+                Family::Stt => commands::save_key(&catalog, &id, &key, out),
+                Family::Llm => commands::save_key(&llm, &id, &key, out),
+            }
         }
-        Command::DeleteKey(id) => commands::delete_key(&catalog, &id, out),
+        Command::DeleteKey(Family::Stt, id) => commands::delete_key(&catalog, &id, out),
+        Command::DeleteKey(Family::Llm, id) => commands::delete_key(&llm, &id, out),
+        Command::Ask { settings, question, screenshot } => {
+            ask::ask(&llm, cluer_screen::platform_capturer(), &settings, &question, screenshot, out).await
+        }
         Command::Test { settings, source } => {
             let stop = async {
                 let _ = tokio::signal::ctrl_c().await;

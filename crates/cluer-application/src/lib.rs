@@ -9,7 +9,8 @@ pub mod use_cases;
 
 pub use use_cases::{
     ask::AskAssistant,
+    catalog::{LlmCatalog, ProviderCatalog, SetupError, SttCatalog},
+    live_transcript::{LiveTranscript, TranscriptLine},
     session::SessionController,
-    stt_catalog::{SttCatalog, SttSetupError},
-    transcription::start_transcription,
+    transcription::{metered, start_transcription},
 };

@@ -8,7 +8,7 @@ use std::{
 use cluer_domain::{
     AdapterError,
     model::{AudioChannel, AudioFrame, Secret, TranscriptEvent},
-    ports::{SttProvider, SttSettings},
+    ports::{Provider, SttProvider, SttSettings},
 };
 use futures::{SinkExt, StreamExt};
 use tokio::net::TcpListener;

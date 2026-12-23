@@ -4,8 +4,14 @@
 //! (`AppDeps`) desde el composition root (`apps/cluer`), así que no conoce ningún adaptador concreto.
 
 mod app;
+mod ask;
+mod chat_view;
+mod icons;
+mod markdown;
 mod native_handle;
 mod style;
+mod transcript_view;
+mod view;
 
 pub use app::{AppDeps, AppModel, WINDOW_TITLE};
 

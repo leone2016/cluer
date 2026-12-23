@@ -1,16 +1,133 @@
 use relm4::gtk::{self, gdk};
 
-const CSS: &str = r#"
+const CSS: &str = r"
 window.cluer-overlay { background: transparent; }
-.cluer-panel {
-    background-color: rgba(18, 18, 22, 0.82);
+
+/* Contorno punteado: solo cuando Cluer es indetectable. */
+.cluer-frame {
+    border: 3px dotted transparent;
+    border-radius: 30px;
+    padding: 5px;
+}
+.cluer-frame.cloaked { border-color: rgba(255, 255, 255, 0.92); }
+
+.cluer-bar {
+    background-color: rgba(104, 104, 110, 0.94);
+    border-radius: 22px;
+    color: #f2f2f5;
+}
+.cluer-bar-top { padding: 6px 8px 6px 12px; }
+.cluer-bar-bottom {
+    background-color: rgba(60, 60, 64, 0.97);
+    border-radius: 0 0 22px 22px;
+    padding: 6px 10px;
+}
+
+entry.cluer-input {
+    background: none;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    color: #f2f2f5;
+    caret-color: #f2f2f5;
+    font-size: 17px;
+    min-height: 40px;
+}
+entry.cluer-input > text > placeholder { color: rgba(242, 242, 245, 0.6); }
+
+button.cluer-icon, menubutton.cluer-icon > button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 12px;
+    padding: 7px;
+    min-width: 0;
+    min-height: 0;
+    color: #f2f2f5;
+}
+button.cluer-icon:hover, menubutton.cluer-icon > button:hover { background-color: rgba(255, 255, 255, 0.14); }
+button.cluer-icon.active { background-color: rgba(255, 255, 255, 0.20); }
+button.cluer-icon.live { background-color: rgba(229, 72, 77, 0.90); }
+button.cluer-send {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    padding: 6px 10px;
+}
+
+button.cluer-pill, button.cluer-view {
+    background: none;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    box-shadow: none;
+    border-radius: 12px;
+    padding: 5px 12px;
+    color: #f2f2f5;
+    font-weight: 600;
+}
+button.cluer-pill:hover, button.cluer-view:hover { background-color: rgba(255, 255, 255, 0.18); }
+button.cluer-view { background-color: transparent; padding: 3px 4px 3px 10px; }
+button.cluer-view.active { background-color: rgba(255, 255, 255, 0.14); }
+.cluer-view-arrow {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-radius: 9px;
+    padding: 6px;
+}
+.cluer-key {
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 5px;
+    padding: 0 6px;
+    font-size: 12px;
+}
+separator.cluer-sep {
+    background-color: rgba(255, 255, 255, 0.28);
+    min-width: 1px;
+    margin: 8px 6px;
+}
+
+popover.cluer-menu > contents {
+    background-color: rgba(40, 40, 44, 0.98);
+    color: #f2f2f5;
     border-radius: 14px;
-    padding: 12px;
+    padding: 10px;
+}
+tooltip {
+    background-color: rgba(10, 10, 12, 0.96);
+    color: #ffffff;
+    border-radius: 9px;
+    font-weight: 600;
+}
+
+.cluer-content {
+    background-color: rgba(74, 74, 80, 0.96);
+    padding: 14px 18px 10px 18px;
     color: #f2f2f2;
 }
-.cluer-status { font-family: monospace; font-size: 11px; color: #b9b9c3; }
-.cluer-level { font-family: monospace; }
-"#;
+.cluer-panel-title { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #b4b4be; }
+.cluer-level { font-family: monospace; font-size: 11px; color: #b4b4be; }
+.cluer-bubble {
+    background-color: rgba(255, 255, 255, 0.20);
+    border-radius: 18px;
+    padding: 9px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+}
+.cluer-tag { font-size: 12px; color: #d0d0d8; }
+.cluer-muted { color: #b4b4be; font-style: italic; }
+.cluer-answer { font-size: 14px; color: #f4f4f6; }
+.cluer-code-box {
+    background-color: rgba(30, 30, 34, 0.96);
+    border-radius: 16px;
+    padding: 10px 14px 12px 14px;
+}
+.cluer-code-lang { font-size: 11px; color: #8a8a96; }
+.cluer-code { font-family: monospace; font-size: 13px; color: #e8e8ee; }
+button.cluer-copy { padding: 4px; }
+.cluer-transcript { font-size: 13px; }
+.cluer-notice { font-size: 12px; color: #ffb4a9; }
+.cluer-status { font-size: 11px; color: #a0a0aa; }
+scrolledwindow.cluer-scroll { background: transparent; }
+";
 
 pub(crate) fn install() {
     let provider = gtk::CssProvider::new();

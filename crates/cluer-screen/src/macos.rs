@@ -1,4 +1,5 @@
-//! macOS v0: herramienta del sistema `screencapture`.
+//! macOS v0: herramientas del sistema `screencapture` (captura) y `sips` (reduce a
+//! `MAX_SIDE` px en JPEG). Si `sips` falla, se envía el PNG original.
 //! Requiere el permiso "Grabación de pantalla" para el proceso padre (Terminal en desarrollo,
 //! Cluer.app cuando esté empaquetada).
 
@@ -33,13 +34,39 @@ impl ScreenCapturer for ScreencaptureCli {
         if !status.success() {
             return Err(AdapterError::Backend(format!("screencapture terminó con {status}")));
         }
-        let bytes = std::fs::read(&path).map_err(|_| {
-            AdapterError::PermissionDenied(
+        if !path.exists() {
+            return Err(AdapterError::PermissionDenied(
                 "no se generó la imagen: revisa Ajustes > Privacidad > Grabación de pantalla".into(),
-            )
-        })?;
+            ));
+        }
+        let shot = shrink(&path).or_else(|| original(&path));
         let _ = std::fs::remove_file(&path);
-        let (width, height) = png::dimensions(&bytes).unwrap_or((0, 0));
-        Ok(Screenshot { format: ImageFormat::Png, width, height, bytes, taken_at: SystemTime::now() })
+        shot.ok_or_else(|| AdapterError::Backend("no se pudo leer la captura".into()))
     }
+}
+
+/// Reduce y pasa a JPEG con `sips`. `None` si algo falla (se usará el PNG).
+fn shrink(png_path: &std::path::Path) -> Option<Screenshot> {
+    let jpg = png_path.with_extension("jpg");
+    let status = Command::new("/usr/bin/sips")
+        .args(["-Z", &png::MAX_SIDE.to_string(), "-s", "format", "jpeg"])
+        .args(["-s", "formatOptions", &png::JPEG_QUALITY.to_string()])
+        .arg(png_path)
+        .arg("--out")
+        .arg(&jpg)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?;
+    let bytes = status.success().then(|| std::fs::read(&jpg).ok()).flatten();
+    let _ = std::fs::remove_file(&jpg);
+    let bytes = bytes?;
+    let (width, height) = png::jpeg_dimensions(&bytes)?;
+    Some(Screenshot { format: ImageFormat::Jpeg, width, height, bytes, taken_at: SystemTime::now() })
+}
+
+fn original(png_path: &std::path::Path) -> Option<Screenshot> {
+    let bytes = std::fs::read(png_path).ok()?;
+    let (width, height) = png::dimensions(&bytes).unwrap_or((0, 0));
+    Some(Screenshot { format: ImageFormat::Png, width, height, bytes, taken_at: SystemTime::now() })
 }

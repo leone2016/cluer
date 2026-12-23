@@ -2,7 +2,7 @@
 //!
 //! | Plataforma | Audio del sistema (Them) | Micrófono (Me) |
 //! |---|---|---|
-//! | macOS   | `audiotee` (Core Audio Process Taps, macOS 14.2+) como sidecar | `sox -d` como *sidecar* → migrar a `cpal` |
+//! | macOS   | `cpal` loopback nativo (Core Audio Process Taps, macOS 14.6+) | `cpal` (Core Audio) |
 //! | Windows | WASAPI loopback (pendiente) | `cpal` (pendiente) |
 //! | Linux   | `parec` sobre `@DEFAULT_MONITOR@` (`PulseAudio` / `PipeWire`) | `parec` sobre `@DEFAULT_SOURCE@` |
 //!
@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 use cluer_domain::ports::AudioSource;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // de momento solo lo usa macOS
+mod framer;
 mod pcm_process;
 
 #[cfg(target_os = "linux")]

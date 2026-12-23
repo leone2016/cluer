@@ -10,6 +10,7 @@ use std::{pin::Pin, sync::Arc};
 use async_trait::async_trait;
 use futures_core::Stream;
 
+use super::provider::Provider;
 use crate::{
     error::AdapterResult,
     model::{AudioChannel, AudioFrame, Secret, TranscriptEvent},
@@ -45,27 +46,6 @@ pub trait SpeechToText: std::fmt::Debug + Send + Sync {
     async fn open(&self, channel: AudioChannel, sample_rate: u32) -> AdapterResult<SttSession>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderKind {
-    /// API en la nube: la paga y configura la persona usuaria.
-    Cloud,
-    /// Modelo que se ejecuta en el equipo.
-    Local,
-}
-
-/// Ficha de un proveedor, para listarlo en ajustes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SttProviderInfo {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub kind: ProviderKind,
-    pub needs_api_key: bool,
-    /// Dónde conseguir la API key.
-    pub website: &'static str,
-    /// `false` mientras esté pendiente de implementar.
-    pub available: bool,
-}
-
 /// Configuración elegida por la persona usuaria (sin secretos).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SttSettings {
@@ -80,9 +60,8 @@ impl Default for SttSettings {
     }
 }
 
-/// Factory: describe un proveedor y crea su [`SpeechToText`].
-pub trait SttProvider: std::fmt::Debug + Send + Sync {
-    fn info(&self) -> SttProviderInfo;
+/// Factory: crea el [`SpeechToText`] de un proveedor (se describe con [`Provider::info`]).
+pub trait SttProvider: Provider {
     fn create(&self, settings: &SttSettings, api_key: Option<Secret>)
     -> AdapterResult<Arc<dyn SpeechToText>>;
 }

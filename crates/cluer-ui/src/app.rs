@@ -1,16 +1,26 @@
-use std::{sync::Arc, thread, time::Duration};
+use std::sync::Arc;
 
-use cluer_application::{SessionController, use_cases::session::SessionError};
-use cluer_domain::{
-    model::{AudioChannel, CaptureTarget, Mode},
-    ports::{CloakFeature, ScreenCapturer, Support, WindowCloak},
+use cluer_application::{
+    LiveTranscript, LlmCatalog, SessionController, SttCatalog, metered, start_transcription,
+    use_cases::session::{STT_SAMPLE_RATE, SessionError},
 };
+use cluer_domain::{
+    model::{AudioChannel, AudioFrame, Mode, ScreenshotPolicy, TranscriptEvent},
+    ports::{CloakFeature, LlmSettings, ScreenCapturer, SpeechToText, SttSettings, Support, WindowCloak},
+};
+use futures::StreamExt;
 use relm4::{
     ComponentParts, ComponentSender, SimpleComponent,
-    gtk::{self, glib, prelude::*},
+    gtk::{self, prelude::*},
 };
 
-use crate::{native_handle, style};
+use crate::{
+    ask,
+    chat_view::{self, Turn},
+    icons::{self, Icon},
+    native_handle, style, transcript_view,
+    view::{self, AppWidgets, ChatDrawn, Drawn, set_class},
+};
 
 /// El adaptador de macOS localiza la ventana por este título.
 pub const WINDOW_TITLE: &str = "Cluer Overlay";
@@ -22,18 +32,54 @@ pub struct AppDeps {
     pub screen: Arc<dyn ScreenCapturer>,
     pub session: SessionController,
     pub modes: Vec<Mode>,
+    /// Proveedores de transcripción y sus API keys.
+    pub stt: SttCatalog,
+    pub stt_settings: SttSettings,
+    /// Proveedores del asistente y sus API keys.
+    pub llm: LlmCatalog,
+    pub llm_settings: LlmSettings,
 }
 
+/// Qué muestra el panel bajo la barra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PanelView {
+    Answer,
+    Transcript,
+}
+
+/// Interruptores de la barra.
+#[derive(Debug, Clone, Copy)]
+struct Flags {
+    /// `true` = oculta en capturas y al compartir pantalla.
+    invisible: bool,
+    /// Adjuntar captura de pantalla al preguntar.
+    with_screen: bool,
+    /// El panel se cerró a mano; se vuelve a abrir con la siguiente pregunta o aviso.
+    panel_closed: bool,
+}
+
+#[derive(Debug)]
 pub struct AppModel {
     deps: AppDeps,
     /// Referencia a la ventana raíz (los widgets GTK son refcounted).
     window: gtk::Window,
     mode_idx: usize,
     running: bool,
+    flags: Flags,
+    view: PanelView,
     cloak_status: String,
+    /// Estado informativo (modo, sesión, proveedor).
     status: String,
-    level_me: f32,
-    level_them: f32,
+    /// Avisos y errores: abren el panel.
+    notice: String,
+    level_me: u8,
+    level_them: u8,
+    live: LiveTranscript,
+    /// Conversación con el asistente; la última respuesta se completa en streaming.
+    chat: Vec<Turn>,
+    answering: bool,
+    /// Proveedor y modelo de la última pregunta, para el pie del panel.
+    assistant: String,
 }
 
 #[derive(Debug)]
@@ -41,24 +87,32 @@ pub enum AppMsg {
     /// La ventana ya tiene superficie nativa: aplicar ocultación.
     Mapped,
     ToggleSession,
-    Ask,
+    /// Alterna entre invisible (oculta en capturas y en compartir pantalla) y visible.
+    ToggleVisibility,
+    /// Adjuntar o no la captura de pantalla al preguntar.
+    ToggleScreen,
+    /// Alterna el panel entre la respuesta y la transcripción.
+    ToggleView,
+    ClosePanel,
+    /// Vaciar la conversación con el asistente.
+    NewChat,
+    /// Preguntar al asistente, con texto escrito o sin él.
+    Ask(Option<String>),
     ModeChanged(u32),
-    TestClickThrough,
-    EndClickThrough,
-    Level(AudioChannel, f32),
-    Status(String),
+    /// Volumen 0–100 de un canal.
+    Level(AudioChannel, u8),
+    /// Aviso o error para la persona.
+    Notice(String),
+    Transcript(TranscriptEvent),
+    AnswerToken(String),
+    AnswerDone,
+    AnswerFailed(String),
 }
 
-pub struct AppWidgets {
-    session_btn: gtk::Button,
-    cloak_label: gtk::Label,
-    status_label: gtk::Label,
-    level_label: gtk::Label,
-}
-
-fn bar(level: f32) -> String {
-    let n = (level * 40.0).clamp(0.0, 20.0) as usize;
-    format!("{:<20}", "▮".repeat(n))
+/// Barra de 8 celdas; se llena al 50 % de la escala (la voz rara vez pasa de ahí).
+fn bar(level: u8) -> String {
+    let n = (usize::from(level) * 8 / 50).min(8);
+    format!("{}{}", "▮".repeat(n), "▯".repeat(8 - n))
 }
 
 fn support_icon(s: &Support) -> &'static str {
@@ -80,163 +134,294 @@ impl SimpleComponent for AppModel {
         gtk::Window::builder()
             .title(WINDOW_TITLE)
             .decorated(false)
-            .resizable(false)
-            .default_width(560)
-            .default_height(240)
+            // Tamaño fijo: si la ventana se ajusta al contenido, en macOS solo se redibuja
+            // la parte vieja al crecer. La zona libre es transparente.
+            .resizable(true)
+            .default_width(view::WINDOW_WIDTH)
+            .default_height(view::WINDOW_HEIGHT)
             .css_classes(["cluer-overlay"])
             .build()
     }
 
     fn init(deps: Self::Init, window: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
         style::install();
-
-        let panel = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        panel.add_css_class("cluer-panel");
-
-        // Fila de controles
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let names: Vec<&str> = deps.modes.iter().map(|m| m.name.as_str()).collect();
-        let mode_dd = gtk::DropDown::from_strings(&names);
-        let session_btn = gtk::Button::with_label("▶ Iniciar sesión");
-        let ask_btn = gtk::Button::with_label("⌘↩ Preguntar");
-        let click_btn = gtk::Button::with_label("Probar click-through (5 s)");
-        row.append(&mode_dd);
-        row.append(&session_btn);
-        row.append(&ask_btn);
-        row.append(&click_btn);
-
-        let level_label = gtk::Label::builder().xalign(0.0).css_classes(["cluer-level"]).build();
-        let cloak_label = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["cluer-status"]).build();
-        let status_label = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["cluer-status"]).build();
-
-        panel.append(&row);
-        panel.append(&level_label);
-        panel.append(&cloak_label);
-        panel.append(&status_label);
-        window.set_child(Some(&panel));
-
-        // Señales → mensajes
-        {
-            let s = sender.clone();
-            session_btn.connect_clicked(move |_| s.input(AppMsg::ToggleSession));
-        }
-        {
-            let s = sender.clone();
-            ask_btn.connect_clicked(move |_| s.input(AppMsg::Ask));
-        }
-        {
-            let s = sender.clone();
-            click_btn.connect_clicked(move |_| s.input(AppMsg::TestClickThrough));
-        }
-        {
-            let s = sender.clone();
-            mode_dd.connect_selected_notify(move |dd| s.input(AppMsg::ModeChanged(dd.selected())));
-        }
+        let names: Vec<String> = deps.modes.iter().map(|m| m.name.clone()).collect();
+        let widgets = view::build(&window, &names, &sender);
         {
             let s = sender.clone();
             window.connect_map(move |_| s.input(AppMsg::Mapped));
         }
-
         let model = AppModel {
             deps,
             window: window.clone(),
             mode_idx: 0,
             running: false,
+            flags: Flags { invisible: true, with_screen: true, panel_closed: false },
+            view: PanelView::Answer,
             cloak_status: "Aplicando ocultación…".into(),
-            status: "Listo.".into(),
-            level_me: 0.0,
-            level_them: 0.0,
+            status: "sesión detenida".into(),
+            notice: String::new(),
+            level_me: 0,
+            level_them: 0,
+            live: LiveTranscript::default(),
+            chat: vec![],
+            answering: false,
+            assistant: String::new(),
         };
-        let widgets = AppWidgets { session_btn, cloak_label, status_label, level_label };
         ComponentParts { model, widgets }
     }
 
     fn update(&mut self, msg: AppMsg, sender: ComponentSender<Self>) {
         match msg {
             AppMsg::Mapped => self.apply_cloak(),
-            AppMsg::ModeChanged(i) => self.mode_idx = i as usize,
-            AppMsg::Status(s) => self.status = s,
+            AppMsg::ModeChanged(i) => self.mode_idx = usize::try_from(i).unwrap_or(0),
+            AppMsg::Notice(s) => self.notify(s),
+            AppMsg::Transcript(ev) => self.live.apply(ev),
             AppMsg::Level(AudioChannel::Me, l) => self.level_me = l,
             AppMsg::Level(AudioChannel::Them, l) => self.level_them = l,
             AppMsg::ToggleSession => self.toggle_session(&sender),
-            AppMsg::Ask => {
-                // Etapa 3: comprobar la captura. Etapa 5: enviar a AskAssistant.
-                self.status = "Capturando pantalla…".into();
-                let screen = self.deps.screen.clone();
-                let s = sender.clone();
-                thread::spawn(move || {
-                    let msg = match screen.capture(&CaptureTarget::ActiveDisplay) {
-                        Ok(shot) => format!(
-                            "Captura OK ({}): {}×{} · {} KB",
-                            screen.backend_name(),
-                            shot.width,
-                            shot.height,
-                            shot.bytes.len() / 1024
-                        ),
-                        Err(e) => format!("Captura falló ({}): {e}", screen.backend_name()),
-                    };
-                    s.input(AppMsg::Status(msg));
-                });
+            AppMsg::ToggleVisibility => self.toggle_visibility(),
+            AppMsg::ToggleScreen => self.flags.with_screen = !self.flags.with_screen,
+            AppMsg::ToggleView => {
+                self.flags.panel_closed = false;
+                self.view = match self.view {
+                    PanelView::Answer => PanelView::Transcript,
+                    PanelView::Transcript => PanelView::Answer,
+                };
             }
-            AppMsg::TestClickThrough => self.click_through(true, &sender),
-            AppMsg::EndClickThrough => self.click_through(false, &sender),
+            AppMsg::ClosePanel => {
+                self.flags.panel_closed = true;
+                self.notice.clear();
+            }
+            AppMsg::Ask(q) => self.ask(q, &sender),
+            AppMsg::NewChat => {
+                if !self.answering {
+                    self.chat.clear();
+                    self.notice.clear();
+                    self.view = PanelView::Answer;
+                }
+            }
+            AppMsg::AnswerToken(t) => {
+                if let Some(turn) = self.chat.last_mut() {
+                    turn.answer.push_str(&t);
+                }
+            }
+            AppMsg::AnswerDone => self.answering = false,
+            AppMsg::AnswerFailed(e) => {
+                self.answering = false;
+                self.notify(format!("El asistente falló: {e}"));
+            }
         }
     }
 
     fn update_view(&self, w: &mut AppWidgets, _sender: ComponentSender<Self>) {
-        w.session_btn.set_label(if self.running { "■ Detener sesión" } else { "▶ Iniciar sesión" });
-        w.status_label.set_label(&format!("Modo: {} · {}", self.mode_name(), self.status));
-        w.level_label.set_label(&format!("Yo    {}\nEllos {}", bar(self.level_me), bar(self.level_them)));
-        w.cloak_label.set_label(&self.cloak_status);
+        self.draw_bar(w);
+        let transcript = self.view == PanelView::Transcript;
+        let show =
+            !self.flags.panel_closed && (transcript || !self.chat.is_empty() || !self.notice.is_empty());
+        w.content.set_visible(show);
+        w.back_btn.set_visible(show);
+        w.stack.set_visible_child_name(if transcript { "transcript" } else { "chat" });
+        w.stack.set_visible(transcript || !self.chat.is_empty());
+        w.header.set_visible(transcript);
+        w.levels.set_visible(self.running);
+        w.levels.set_label(&format!("Yo {}  Ellos {}", bar(self.level_me), bar(self.level_them)));
+        self.draw_chat(w);
+        w.transcript.set_markup(&transcript_view::markup(&self.live.lines(transcript_view::VISIBLE_LINES)));
+        if transcript {
+            scroll_to_end(&w.transcript_scroll);
+        }
+        w.notice.set_visible(!self.notice.is_empty());
+        w.notice.set_label(&self.notice);
+        w.status.set_label(&format!("Modo: {} · {}{}", self.mode_name(), self.status, self.assistant));
     }
 }
 
+/// Mantener visible lo último.
+fn scroll_to_end(scroll: &gtk::ScrolledWindow) {
+    let adj = scroll.vadjustment();
+    adj.set_value(adj.upper());
+}
+
 impl AppModel {
+    fn notify(&mut self, text: String) {
+        self.notice = text;
+        self.flags.panel_closed = false;
+    }
+
+    /// Dibuja los turnos nuevos y rehace solo la última respuesta si cambió.
+    fn draw_chat(&self, w: &mut AppWidgets) {
+        let d = &mut w.chat;
+        if self.chat.len() < d.turns {
+            while let Some(c) = w.chat_box.first_child() {
+                w.chat_box.remove(&c);
+            }
+            *d = ChatDrawn::default();
+        }
+        let mut changed = false;
+        for turn in self.chat.iter().skip(d.turns) {
+            w.chat_box.append(&chat_view::question(turn));
+            let answer = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
+            w.chat_box.append(&answer);
+            d.last_answer = Some(answer);
+            d.answer_len = usize::MAX;
+            changed = true;
+        }
+        d.turns = self.chat.len();
+        if let (Some(turn), Some(answer)) = (self.chat.last(), &d.last_answer)
+            && (turn.answer.len() != d.answer_len || self.answering != d.thinking)
+        {
+            chat_view::fill_answer(answer, &turn.answer, self.answering);
+            d.answer_len = turn.answer.len();
+            d.thinking = self.answering;
+            changed = true;
+        }
+        if changed && self.answering {
+            let scroll = w.chat_scroll.clone();
+            gtk::glib::idle_add_local_once(move || scroll_to_end(&scroll));
+        }
+    }
+
+    /// Íconos y clases de la barra; solo se redibujan si cambió su estado.
+    fn draw_bar(&self, w: &mut AppWidgets) {
+        let transcript = self.view == PanelView::Transcript;
+        let now = Drawn {
+            invisible: Some(self.flags.invisible),
+            running: Some(self.running),
+            with_screen: Some(self.flags.with_screen),
+            transcript: Some(transcript),
+        };
+        if w.drawn.invisible != now.invisible {
+            icons::set(
+                &w.cloak_btn,
+                if self.flags.invisible { Icon::Incognito } else { Icon::Eye },
+                view::ICON,
+            );
+            w.cloak_btn.set_tooltip_text(Some(if self.flags.invisible {
+                "Indetectable: no sale en capturas ni al compartir pantalla"
+            } else {
+                "Visible: sale en capturas y al compartir pantalla"
+            }));
+            set_class(&w.frame, "cloaked", self.flags.invisible);
+            set_class(&w.cloak_btn, "active", self.flags.invisible);
+        }
+        if w.drawn.running != now.running {
+            icons::set(&w.session_btn, if self.running { Icon::Stop } else { Icon::Wave }, view::ICON);
+            w.session_btn.set_tooltip_text(Some(if self.running {
+                "Detener la sesión (deja de escuchar y de cobrar transcripción)"
+            } else {
+                "Iniciar sesión: escuchar y transcribir la conversación"
+            }));
+            set_class(&w.session_btn, "live", self.running);
+        }
+        if w.drawn.with_screen != now.with_screen {
+            icons::set(
+                &w.screen_btn,
+                if self.flags.with_screen { Icon::Screen } else { Icon::ScreenOff },
+                view::ICON,
+            );
+            w.screen_btn.set_tooltip_text(Some(if self.flags.with_screen {
+                "Se adjunta captura de pantalla al preguntar"
+            } else {
+                "Sin captura de pantalla: solo la conversación"
+            }));
+        }
+        if w.drawn.transcript != now.transcript {
+            view::set_view_button(&w.view_btn, transcript);
+            set_class(&w.view_btn, "active", transcript);
+        }
+        w.drawn = now;
+        w.ask_btn.set_sensitive(!self.answering);
+        w.new_chat_btn.set_visible(!self.chat.is_empty());
+        w.new_chat_btn.set_sensitive(!self.answering);
+        w.send_btn.set_sensitive(!self.answering);
+        w.logo_btn.set_tooltip_text(Some(&self.cloak_status));
+        w.modes_btn.set_tooltip_text(Some(&format!("Modo: {}", self.mode_name())));
+    }
+
     fn mode_name(&self) -> &str {
-        self.deps.modes.get(self.mode_idx).map(|m| m.name.as_str()).unwrap_or("?")
+        self.deps.modes.get(self.mode_idx).map_or("?", |m| m.name.as_str())
     }
 
     fn toggle_session(&mut self, sender: &ComponentSender<Self>) {
         if self.running {
             match self.deps.session.stop() {
-                Ok(s) => self.status = format!("Sesión {} detenida.", s.id.0),
-                Err(e) => self.status = e.to_string(),
+                Ok(_) => self.status = "sesión detenida".into(),
+                Err(e) => self.notify(e.to_string()),
             }
             self.running = false;
-            self.level_me = 0.0;
-            self.level_them = 0.0;
+            self.level_me = 0;
+            self.level_them = 0;
             return;
         }
-        let mode = self.deps.modes[self.mode_idx].id.clone();
+        let Some(mode) = self.deps.modes.get(self.mode_idx).map(|m| m.id.clone()) else {
+            self.notify("No hay ningún modo seleccionado.".into());
+            return;
+        };
+        self.notice.clear();
         match self.deps.session.start(mode) {
             Ok(report) => {
                 self.running = true;
+                self.live = LiveTranscript::default();
                 let failed: Vec<String> = report.failed.iter().map(|(c, e)| format!("{c:?}: {e}")).collect();
-                self.status = if failed.is_empty() {
-                    "Sesión en curso (mic + sistema).".into()
-                } else {
-                    format!("Sesión degradada. Fallos: {}", failed.join(" | "))
+                let stt = match self.deps.stt.build(&self.deps.stt_settings) {
+                    Ok(stt) => Some(stt),
+                    Err(e) => {
+                        self.notify(format!(
+                            "Sin transcripción: {e}. Usa `cluer-cli stt guardar-clave soniox`."
+                        ));
+                        None
+                    }
                 };
-                // Etapa 2: medidor de nivel. Etapa 4: estos receptores irán al STT.
+                if let Some(stt) = &stt {
+                    self.status = format!("transcribiendo con {}", stt.provider_id());
+                    if !failed.is_empty() {
+                        self.notify(format!("Sesión degradada. Fallos: {}", failed.join(" | ")));
+                    }
+                }
                 for (ch, rx) in self.deps.session.take_frame_receivers() {
-                    let s = sender.clone();
-                    thread::spawn(move || {
-                        for frame in rx {
-                            let rms = (frame.samples.iter().map(|&x| (x as f64).powi(2)).sum::<f64>()
-                                / frame.samples.len().max(1) as f64)
-                                .sqrt()
-                                / i16::MAX as f64;
-                            s.input(AppMsg::Level(ch, rms as f32));
-                        }
-                    });
+                    spawn_channel(ch, rx, stt.clone(), sender);
                 }
             }
             Err(SessionError::NoAudio(errs)) => {
-                self.status = format!("Sin audio: {errs:?}");
+                self.notify(format!("Sin audio: {errs:?}"));
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => self.notify(e.to_string()),
         }
     }
+}
+
+/// Medidor + transcripción de un canal. El audio pasa por el medidor y sigue hacia el STT.
+fn spawn_channel(
+    ch: AudioChannel,
+    rx: std::sync::mpsc::Receiver<AudioFrame>,
+    stt: Option<Arc<dyn SpeechToText>>,
+    sender: &ComponentSender<AppModel>,
+) {
+    let s = sender.clone();
+    let frames = match metered(rx, move |level| s.input(AppMsg::Level(ch, level))) {
+        Ok(frames) => frames,
+        Err(e) => return sender.input(AppMsg::Notice(format!("Medidor {ch:?}: {e}"))),
+    };
+    let Some(stt) = stt else {
+        // Sin STT: vaciar el canal para que el medidor siga funcionando.
+        drop(std::thread::spawn(move || frames.iter().for_each(drop)));
+        return;
+    };
+    let s = sender.clone();
+    relm4::spawn(async move {
+        match start_transcription(&stt, ch, STT_SAMPLE_RATE, frames).await {
+            Ok(mut events) => {
+                while let Some(ev) = events.next().await {
+                    match ev {
+                        Ok(ev) => s.input(AppMsg::Transcript(ev)),
+                        Err(e) => s.input(AppMsg::Notice(format!("Transcripción {ch:?}: {e}"))),
+                    }
+                }
+            }
+            Err(e) => s.input(AppMsg::Notice(format!("Transcripción {ch:?}: {e}"))),
+        }
+    });
 }
 
 impl AppModel {
@@ -260,18 +445,44 @@ impl AppModel {
         self.cloak_status = lines.join("\n");
     }
 
-    fn click_through(&mut self, on: bool, sender: &ComponentSender<Self>) {
-        let wref = native_handle::window_ref(&self.window);
-        match self.deps.cloak.set_click_through(&wref, on) {
-            Ok(()) if on => {
-                self.status = "Click-through activo 5 s: haz clic 'a través' del overlay.".into();
-                let s = sender.clone();
-                glib::timeout_add_local_once(Duration::from_secs(5), move || {
-                    s.input(AppMsg::EndClickThrough)
-                });
+    fn ask(&mut self, question: Option<String>, sender: &ComponentSender<Self>) {
+        if self.answering {
+            return;
+        }
+        let llm = match self.deps.llm.build(&self.deps.llm_settings) {
+            Ok(llm) => llm,
+            Err(e) => {
+                self.notify(format!("Asistente: {e}. Usa `cluer-cli llm guardar-clave deepseek`."));
+                return;
             }
-            Ok(()) => self.status = "Click-through desactivado.".into(),
-            Err(e) => self.status = format!("Click-through: {e}"),
+        };
+        let Some(mut mode) = self.deps.modes.get(self.mode_idx).cloned() else {
+            self.notify("No hay ningún modo seleccionado.".into());
+            return;
+        };
+        if !self.flags.with_screen {
+            mode.screenshot = ScreenshotPolicy::Never;
+        }
+        let question = question.map(|q| q.trim().to_owned()).filter(|q| !q.is_empty());
+        self.chat.push(Turn {
+            question: question.clone().unwrap_or_default(),
+            answer: String::new(),
+            with_screen: mode.screenshot != ScreenshotPolicy::Never,
+        });
+        self.notice.clear();
+        self.assistant = format!(" · Asistente: {} ({})", llm.backend_name(), llm.model());
+        self.answering = true;
+        self.view = PanelView::Answer;
+        self.flags.panel_closed = false;
+        ask::spawn(self.deps.screen.clone(), llm, mode, self.live.transcript().clone(), question, sender);
+    }
+
+    fn toggle_visibility(&mut self) {
+        let wref = native_handle::window_ref(&self.window);
+        let invisible = !self.flags.invisible;
+        match self.deps.cloak.set_excluded_from_capture(&wref, invisible) {
+            Ok(()) => self.flags.invisible = invisible,
+            Err(e) => self.notify(format!("No se pudo cambiar la visibilidad: {e}")),
         }
     }
 }

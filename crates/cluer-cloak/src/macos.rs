@@ -102,6 +102,11 @@ impl WindowCloak for MacCloak {
 
     fn disable_animations(&self, w: &WindowRef) -> Result<(), AdapterError> {
         // SAFETY: setter de AppKit sobre una NSWindow viva, en el hilo principal.
-        with_window(w, |win| unsafe { win.setAnimationBehavior(NSWindowAnimationBehavior::None) })
+        // También sin sombra nativa: la ventana es transparente y la tarjeta dibuja su propia forma;
+        // con sombra, macOS pinta un borde alrededor de toda la ventana.
+        with_window(w, |win| unsafe {
+            win.setAnimationBehavior(NSWindowAnimationBehavior::None);
+            win.setHasShadow(false);
+        })
     }
 }

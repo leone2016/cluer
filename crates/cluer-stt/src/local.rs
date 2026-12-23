@@ -6,15 +6,15 @@ use std::sync::Arc;
 use cluer_domain::{
     AdapterError,
     model::Secret,
-    ports::{ProviderKind, SpeechToText, SttProvider, SttProviderInfo, SttSettings},
+    ports::{Provider, ProviderInfo, ProviderKind, SpeechToText, SttProvider, SttSettings},
 };
 
 #[derive(Debug, Default)]
 pub struct LocalProvider;
 
-impl SttProvider for LocalProvider {
-    fn info(&self) -> SttProviderInfo {
-        SttProviderInfo {
+impl Provider for LocalProvider {
+    fn info(&self) -> ProviderInfo {
+        ProviderInfo {
             id: "local",
             name: "Modelo local",
             kind: ProviderKind::Local,
@@ -23,7 +23,9 @@ impl SttProvider for LocalProvider {
             available: false,
         }
     }
+}
 
+impl SttProvider for LocalProvider {
     fn create(&self, _: &SttSettings, _: Option<Secret>) -> Result<Arc<dyn SpeechToText>, AdapterError> {
         Err(AdapterError::NotImplemented("transcripción con modelo local"))
     }

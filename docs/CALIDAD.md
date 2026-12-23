@@ -61,6 +61,6 @@ cargo xtask hooks                 # activa pre-commit / pre-push
 ```
 
 ## Mejoras opcionales futuras
-- `cargo-deny`: licencias y vulnerabilidades de dependencias (importante al empaquetar sox/audiotee).
+- `cargo-deny`: licencias y vulnerabilidades de dependencias.
 - `cargo-machete`: dependencias no usadas.
 - `cargo-mutants`: pruebas de mutación para comprobar que los tests detectan fallos de verdad.

@@ -9,6 +9,7 @@ rust-version.workspace = true
 cluer-domain.workspace = true
 cluer-application.workspace = true
 relm4.workspace = true
+futures.workspace = true
 tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]

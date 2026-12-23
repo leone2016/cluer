@@ -49,18 +49,20 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 ## Etapa 1: Overlay + ocultación de pantalla (por plataforma)
 
 ### Común (UI)
-- [ ] Instalar dependencias de GTK4 (ver README → "Instalación por plataforma")
-- [ ] `cargo run -p cluer` abre el overlay sin bordes y con fondo translúcido
+- [x] Instalar dependencias de GTK4 (ver README → "Instalación por plataforma"); macOS: GTK 4.24
+- [x] `cargo run -p cluer` abre el overlay sin bordes y con fondo translúcido (macOS)
 - [x] Panel de diagnóstico que muestra qué funciones de ocultación están soportadas o fallan
-- [ ] Arrastrar la ventana (gesto `GtkGestureDrag` sobre el panel)
+- [x] Botón "Invisible / Visible": activa o quita la ocultación en capturas en tiempo real
+- [ ] Arrastrar la ventana desde las zonas libres de la barra (`GtkWindowHandle`; falta verificarlo en el Mac)
 - [ ] Mover con teclado (⌘/Ctrl + ⇧ + flechas): llega con los atajos globales (etapa 6)
 
 ### 🍎 macOS (`cluer-cloak/src/macos.rs`)
 - [x] Implementación con `objc2-app-kit` (compila)
-- [ ] Verificar que se oculta en: `screencapture`, QuickTime, Zoom, Google Meet (Chrome), Teams
+- [x] Verificar que se oculta en `screencapture` (macOS 27: `sharingState = none`, capa 1000)
+- [ ] Verificar que se oculta en: QuickTime, Zoom, Google Meet (Chrome), Teams
 - [ ] Verificar always-on-top sobre una app a pantalla completa
 - [ ] Verificar que no aparece en el Dock ni en ⌘Tab
-- [ ] Verificar el click-through (botón "Probar click-through")
+- [x] Verificar el click-through (botón "Probar click-through")
 - [ ] Documentar el resultado por versión de macOS (14 / 15 / 26) en `docs/pruebas-cloak.md`
 
 ### 🪟 Windows (`cluer-cloak/src/windows.rs`)
@@ -91,19 +93,18 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] Fuente genérica `PcmProcessSource` (proceso externo → PCM s16le mono)
 - [x] Medidor de nivel en la UI (barras "Yo" / "Ellos")
 - [x] Sesión degradada si falla una de las dos fuentes
-- [ ] Migrar el micrófono a `cpal` (sin procesos externos) + remuestreo a 16 kHz con `rubato`
+- [x] macOS: micrófono y audio del sistema nativos con `cpal` 0.18 + `framer.rs` (mono, remuestreo a 16 kHz, bloques de 100 ms)
 - [ ] VAD (Silero vía crate `voice_activity_detector` / `ort`) para recortar silencios
 - [ ] Selector de dispositivo de entrada en ajustes
 
 ### 🍎 macOS (`cluer-audio/src/macos.rs`)
-- [x] Sistema: `audiotee` como sidecar (`$CLUER_AUDIOTEE`, junto al ejecutable o en el PATH)
-- [x] Micrófono: `sox -d` como sidecar (temporal)
-- [ ] Compilar `audiotee` desde su repo (verificar licencia) y empaquetarlo en `Cluer.app/Contents/MacOS`
-- [ ] Verificar el formato de salida de `audiotee` (¿s16le mono al pasar `--sample-rate`?)
-- [ ] Probar el permiso "Grabación de audio del sistema" (macOS 14.2+)
+- [x] Sistema: `cpal` loopback (Core Audio Process Taps, macOS 14.6+). Sustituye a `audiotee`
+- [x] Micrófono: `cpal` (Core Audio). Sustituye a `sox`
+- [x] Probar en la app: barras "Yo" y "Ellos" con los permisos de micrófono y de grabación de audio del sistema
+- [ ] `Info.plist` del bundle con `NSMicrophoneUsageDescription` y `NSAudioCaptureUsageDescription` (etapa 7)
 
 ### 🪟 Windows (`cluer-audio/src/windows.rs`)
-- [ ] Sistema: WASAPI loopback (`wasapi` crate)
+- [ ] Sistema: `cpal` loopback sobre el dispositivo de salida (WASAPI), reutilizando `framer.rs`
 - [ ] Micrófono: `cpal`
 
 ### 🐧 Linux (`cluer-audio/src/linux.rs`)
@@ -137,12 +138,16 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] `start_transcription`: `Receiver<AudioFrame>` → sesión STT → stream de `TranscriptEvent`
 - [x] `cluer-cli stt …`: guardar la clave y probar en tiempo real con micrófono o WAV
 - [x] Prueba real con clave de Soniox (`cluer-cli stt probar`) en español: funciona (2026-12-23)
-- [ ] Runtime `tokio` en el composition root y puente con GTK (`relm4` commands / `sender.oneshot_command`)
+- [x] Runtime `tokio`: el de `relm4` (`relm4::spawn`); los eventos vuelven a la UI con `sender.input`
 - [ ] Pantalla de ajustes: elegir proveedor, idiomas y guardar la clave (usa `SttCatalog`)
 - [ ] `cluer-stt::deepgram` (siguiente proveedor en la nube)
 - [ ] `cluer-stt::local`: modelo local (Parakeet v3 con sherpa-onnx, o whisper.cpp)
-- [ ] Conectar `take_frame_receivers()` → `start_transcription` → `Transcript` en la sesión
-- [ ] Panel de transcripción en vivo en la UI (Yo / Ellos, los parciales en gris)
+- [x] Conectar `take_frame_receivers()` → `metered` (medidor) → `start_transcription` → `LiveTranscript`
+- [x] Panel de transcripción en vivo en la UI (Yo / Ellos, los parciales en gris)
+- [x] Filtro de eco: lo que el micrófono oye de los altavoces no se transcribe como "Yo" (`echo.rs`)
+- [x] Fin de frase a 1 s de silencio (`max_endpoint_delay_ms`; antes 2 s)
+- [ ] Verificar en una llamada real: ambos lados con < 1 s de retraso
+- [ ] Cancelación de eco acústica real (Voice Processing de macOS / WebRTC AEC) si el filtro por texto no basta
 - [ ] Reconexión automática y backpressure (descartar audio si el STT va lento)
 
 **Aceptación:** en una llamada real se ve la transcripción de ambos lados con < 1 s de retraso.
@@ -150,9 +155,29 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 ---
 
 ## Etapa 5: LLM, "Ask" y modos
-- [ ] `cluer-llm::anthropic`: Messages API con `stream: true`, imágenes base64, parser SSE
-- [ ] API key desde el llavero del SO (`keyring` crate); nunca dentro del binario
-- [ ] Botón y atajo "Preguntar" → `AskAssistant::execute` → respuesta en streaming (markdown)
+- [x] Puertos `LlmProvider` (factory) + `LlmClient` (strategy); catálogo común `ProviderCatalog` para STT y LLM
+- [x] `cluer-llm::compat`: protocolo de chat compatible con streaming (SSE) e imágenes en base64, probado contra servidor falso
+- [x] Proveedores: DeepSeek (`deepseek-flash`, predeterminado), Gemini (`gemini-3.5-flash-lite`), OpenRouter (`openrouter/auto`)
+- [x] Modo rápido por proveedor (razonamiento apagado o mínimo); si el modelo lo rechaza (400) se repite sin él
+- [x] API keys en el llavero del SO (`llm.<proveedor>.api_key`); `cluer-cli llm guardar-clave|preguntar`
+- [x] Botón "Preguntar" → captura + transcripción + modo → respuesta en streaming en el panel
+- [x] Prueba real con DeepSeek (`deepseek-flash`): lee bien la pantalla (2026-12-23)
+- [x] Prueba real con Gemini y medición al primer token (2026-12-23, con modo rápido, captura 1600 px):
+      DeepSeek `deepseek-flash` 1,9 s · Gemini `gemini-3.5-flash-lite` 3,1 s · `gemini-3.6-flash` 8,3 s
+- [ ] Bajar el primer token a < 1,5 s: probar captura más pequeña (1280 px / recorte de la ventana activa) o enviar la imagen solo cuando haga falta
+- [x] Reducir la captura antes de enviarla: 1600 px JPEG con `sips` (1,8 MB → ~210 KB, 0,27 s en total)
+- [ ] Rediseño en una sola tarjeta (2026-12-23), pendiente de revisión visual: arriba el campo
+      "Pregunta lo que sea…" + ↵; en medio el chat (burbuja de la pregunta, respuesta en markdown,
+      código con números de línea y botón copiar) o la transcripción; abajo el menú con "Preguntar ⌘↵",
+      íconos SVG propios (captura sí/no, indetectable/visible con contorno punteado, modos, sesión),
+      "Transcripción ↓ / Respuesta ↑" y "Nuevo chat ⌘R"
+- [ ] Enviar los turnos anteriores del chat al modelo (hoy cada pregunta va sola, sin historial)
+- [ ] "Ver captura": guardar la imagen enviada en cada turno y poder abrirla
+- [ ] Resaltado de sintaxis en los bloques de código
+- [x] Pregunta escrita por la persona (campo de texto); ⌘↵ / Ctrl+↵ pregunta dentro de la ventana
+- [x] Respuesta con formato markdown (negrita, cursiva, código, títulos, viñetas)
+- [ ] Atajo global para "Preguntar" (etapa 6)
+- [ ] Anthropic (Claude) como proveedor con protocolo propio (opcional)
 - [ ] Sugerencia automática: final de "Ellos" + `looks_like_question` + `mode.auto_suggest`
 - [ ] Selector de modo (ya existe el desplegable) y editor de modos (prompt + documentos)
 - [ ] Acciones rápidas: "¿Qué digo?", "Preguntas de seguimiento", "Resumen"
@@ -161,14 +186,34 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 
 ---
 
-## Etapa 6: Sesiones, persistencia y atajos globales
+## Etapa 6: Sesiones, persistencia, atajos globales, ajustes y permisos
 - [ ] `cluer-storage::sqlite` (`rusqlite`) en `dirs::data_dir()/cluer`
 - [ ] Resumen y acciones al terminar la sesión (llamada al LLM)
 - [ ] Historial de sesiones en la UI
 - [ ] Atajos globales con el crate `global-hotkey` (🍎 / 🪟 / 🐧X; 🐧W vía portal `GlobalShortcuts`)
   - [ ] Mostrar/ocultar overlay · Preguntar · Mover ventana · Alternar click-through · Iniciar/detener sesión
 
-**Aceptación:** se puede usar toda la app sin ratón y las sesiones sobreviven a un reinicio.
+### Ajustes y permisos (primer arranque)
+Contexto: macOS pregunta cada permiso **una sola vez**; si no se responde o se rechaza, no vuelve a
+preguntar y hay que activarlo en Ajustes. El permiso queda a nombre de la app que lo pide (en
+desarrollo, la terminal; empaquetado, `Cluer.app`).
+- [ ] Puerto `PermissionChecker` en el dominio + un adaptador por SO (`macos.rs`, `windows.rs`, `linux.rs`)
+  - Estado de cada permiso: concedido / denegado / sin preguntar / no aplica en este SO
+  - 🍎 Micrófono (`AVCaptureDevice`), Grabación de pantalla (`CGPreflightScreenCaptureAccess` /
+    `CGRequestScreenCaptureAccess`), Grabación de audio del sistema (probar a abrir el tap),
+    Accesibilidad para los atajos globales (`AXIsProcessTrusted`)
+  - 🪟 Micrófono en Privacidad de Windows · 🐧 portal de captura en Wayland y llavero (Secret Service) disponible
+- [ ] Pantalla de primer arranque: lista de permisos con su estado, botón "Pedir" y botón
+      "Abrir Ajustes" (enlace directo `x-apple.systempreferences:…?Privacy_ScreenCapture`, etc.)
+- [ ] Volver a comprobar los permisos al iniciar una sesión o al pulsar "Preguntar", con un aviso claro si falta alguno
+- [ ] Pantalla de ajustes: proveedores (STT y asistente), API keys (guardar/borrar, sin mostrarlas), modelo, idiomas
+- [ ] Cambiar proveedor y modelo del asistente **en tiempo de ejecución**: al iniciar la sesión y desde el
+      panel de ajustes, sin reiniciar la app (la siguiente pregunta ya usa el nuevo modelo)
+- [ ] Guardar la configuración (no secretos) en `dirs::config_dir()/cluer/config.toml`; los secretos siguen en el llavero
+- [ ] La CLI avisa si falta un permiso y cómo darlo (ya avisa de la captura de pantalla)
+
+**Aceptación:** se puede usar toda la app sin ratón, las sesiones sobreviven a un reinicio y en el
+primer arranque la app pide (o explica cómo dar) todos los permisos que necesita.
 
 ---
 

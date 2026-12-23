@@ -50,9 +50,7 @@ Herramientas: `rustup component add rustfmt clippy llvm-tools-preview` y `cargo 
 
 ### 🍎 macOS
 ```bash
-brew install gtk4 pkg-config sox     # sox = micrófono v0
-# Audio del sistema: binario audiotee (macOS 14.2+)
-export CLUER_AUDIOTEE=/ruta/a/audiotee
+brew install gtk4 pkg-config          # el audio es nativo (cpal), sin programas extra
 ```
 Permisos (para Terminal/iTerm mientras desarrollas): Micrófono, Grabación de pantalla y Grabación de audio del sistema.
 

@@ -1,39 +1,38 @@
-//! # cluer-llm (etapa 5)
+//! # cluer-llm
 //!
-//! Backend previsto: API de Anthropic (Messages, `stream: true`, imágenes en base64)
-//! vía `reqwest` + parser SSE. La API key **no** debe ir dentro del binario: en producción
-//! las llamadas pasan por un backend propio.
+//! Proveedores del asistente. Hoy todos hablan el protocolo de chat "compatible"
+//! (`POST {base}/chat/completions` con `stream: true`), así que un solo cliente
+//! ([`compat`]) sirve para todos; cada proveedor es solo una ficha en [`providers`].
+//!
+//! ## Añadir un proveedor
+//! - Si es compatible: una entrada más en `presets.rs`.
+//! - Si tiene protocolo propio: un módulo nuevo como `compat/` que implemente
+//!   `LlmProvider` + `LlmClient`, y añadirlo a [`providers`].
 
-use async_trait::async_trait;
-use cluer_domain::{
-    AdapterError,
-    ports::{LlmClient, LlmRequest, TokenStream},
-};
+use std::sync::Arc;
 
-/// Marcador de posición hasta la etapa 5.
-#[derive(Debug, Default)]
-pub struct UnconfiguredLlm;
+use cluer_domain::ports::LlmProvider;
 
-#[async_trait]
-impl LlmClient for UnconfiguredLlm {
-    fn backend_name(&self) -> &'static str {
-        "unconfigured"
-    }
-    async fn stream(&self, _: LlmRequest) -> Result<TokenStream, AdapterError> {
-        Err(AdapterError::NotImplemented("cliente LLM (etapa 5)"))
-    }
+mod compat;
+mod presets;
+
+pub use compat::CompatProvider;
+
+/// Registro de proveedores, en el orden en que se muestran y se eligen por defecto.
+pub fn providers() -> Vec<Arc<dyn LlmProvider>> {
+    presets::all().into_iter().map(|p| Arc::new(p) as Arc<dyn LlmProvider>).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
-    fn unconfigured_reports_not_implemented() {
-        let llm = UnconfiguredLlm;
-        assert_eq!(llm.backend_name(), "unconfigured");
-        let req = LlmRequest { system: String::new(), user: String::new(), images: vec![], max_tokens: 1 };
-        let r = futures::executor::block_on(llm.stream(req));
-        assert!(matches!(r, Err(AdapterError::NotImplemented(_))));
+    fn registry_has_unique_ids_and_vision_first() {
+        let ids: Vec<_> = super::providers().iter().map(|p| p.info().id).collect();
+        let mut dedup = ids.clone();
+        dedup.sort_unstable();
+        dedup.dedup();
+        assert_eq!(ids.len(), dedup.len());
+        assert_eq!(ids.first(), Some(&"deepseek"));
     }
 }

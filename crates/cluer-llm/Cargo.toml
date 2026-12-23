@@ -1,6 +1,6 @@
 [package]
 name = "cluer-llm"
-description = "Cliente LLM con streaming. Etapa 5."
+description = "Asistente (LLM) con streaming. Strategy + Factory: Gemini, DeepSeek, OpenRouter… por el protocolo de chat compatible."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,15 @@ rust-version.workspace = true
 [dependencies]
 cluer-domain.workspace = true
 async-trait.workspace = true
+base64.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "io-util"] }
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-futures.workspace = true

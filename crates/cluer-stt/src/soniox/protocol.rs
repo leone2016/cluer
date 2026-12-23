@@ -13,6 +13,10 @@ pub(crate) const MODEL: &str = "stt-rt-v6";
 pub(crate) const FINISH: &str = "";
 pub(crate) const KEEPALIVE_MSG: &str = r#"{"type":"keepalive"}"#;
 
+/// Silencio que cierra una frase. Soniox admite 500–3000 ms (2000 por defecto): con menos,
+/// la frase final llega antes, pero corta más las pausas al pensar.
+pub(crate) const ENDPOINT_DELAY_MS: u32 = 1000;
+
 /// Marca de fin de frase (detección de pausa) y de fin de `finalize`.
 const END_TOKENS: [&str; 2] = ["<end>", "<fin>"];
 
@@ -25,6 +29,7 @@ pub(crate) fn start_request(language_hints: &[String], sample_rate: u32) -> Stri
         "num_channels": 1,
         "language_hints": language_hints,
         "enable_endpoint_detection": true,
+        "max_endpoint_delay_ms": ENDPOINT_DELAY_MS,
     })
     .to_string()
 }
@@ -148,6 +153,7 @@ mod tests {
         assert_eq!(v["audio_format"], "pcm_s16le");
         assert_eq!(v["sample_rate"], 16_000);
         assert_eq!(v["language_hints"][0], "es");
+        assert_eq!(v["max_endpoint_delay_ms"], 1000);
         assert!(v.get("api_key").is_none());
     }
 
