@@ -7,4 +7,9 @@ pub mod prompt;
 pub mod question;
 pub mod use_cases;
 
-pub use use_cases::{ask::AskAssistant, session::SessionController};
+pub use use_cases::{
+    ask::AskAssistant,
+    session::SessionController,
+    stt_catalog::{SttCatalog, SttSetupError},
+    transcription::start_transcription,
+};

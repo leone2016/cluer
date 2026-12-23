@@ -1,0 +1,22 @@
+[package]
+name = "cluer-secrets"
+description = "Almacén cifrado de API keys en el llavero del sistema operativo. Un módulo por plataforma."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+keyring-core.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+
+[lints]
+workspace = true

@@ -6,6 +6,7 @@ pub mod audio;
 pub mod cloak;
 pub mod llm;
 pub mod screen;
+pub mod secrets;
 pub mod storage;
 pub mod stt;
 
@@ -13,5 +14,9 @@ pub use audio::{AudioSource, AudioStream};
 pub use cloak::{CloakCapabilities, CloakFeature, RawWindow, Support, WindowCloak, WindowRef};
 pub use llm::{LlmClient, LlmRequest, TokenStream};
 pub use screen::ScreenCapturer;
+pub use secrets::SecretStore;
 pub use storage::{ModeRepository, SessionRepository};
-pub use stt::{SpeechToText, SttStream};
+pub use stt::{
+    AudioSink, ProviderKind, SpeechToText, SttProvider, SttProviderInfo, SttSession, SttSettings,
+    TranscriptStream,
+};

@@ -1,0 +1,24 @@
+[package]
+name = "cluer-cli"
+description = "Herramienta de terminal: gestionar API keys y probar la transcripción sin la UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+cluer-application.workspace = true
+cluer-stt.workspace = true
+cluer-secrets.workspace = true
+cluer-audio.workspace = true
+futures.workspace = true
+hound.workspace = true
+rpassword.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+keyring-core.workspace = true
+
+[lints]
+workspace = true

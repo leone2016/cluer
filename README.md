@@ -2,10 +2,13 @@
 
 Asistente de escritorio en tiempo real: overlay oculto para las capturas de pantalla, transcripción en vivo (micrófono + audio del sistema), captura de pantalla y respuestas de un LLM por modos.
 
+**En pausa:** Cluer Live, un agente que ve la pantalla de forma continua y maneja el ordenador ([motivo](docs/LIVE.md)).
+
 **Stack:** Rust · GTK4 · Relm4 · arquitectura limpia (puertos y adaptadores).
 
 - 📐 Arquitectura: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
 - ✅ Roadmap con checklist por etapas: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- 🎙️ Cluer Live (diseño): [`docs/LIVE.md`](docs/LIVE.md)
 - 🧹 Calidad (lint, límites, cobertura): [`docs/CALIDAD.md`](docs/CALIDAD.md)
 - 🤖 Reglas para agentes de IA: [`AGENTS.md`](AGENTS.md)
 - 🔎 Análisis de referencia: [`docs/referencia-cluely.md`](docs/referencia-cluely.md)

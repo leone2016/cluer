@@ -26,7 +26,7 @@ Cada bloque `unsafe` lleva un comentario `// SAFETY:` que explica por qué es co
 ```
 cluer-domain  ←  cluer-application  ←  cluer-ui  ←  apps/cluer (composition root)
       ↑
-adaptadores: cluer-cloak, cluer-audio, cluer-screen, cluer-stt, cluer-llm, cluer-storage
+adaptadores: cluer-cloak, cluer-audio, cluer-screen, cluer-stt, cluer-llm, cluer-storage, cluer-secrets
 ```
 1. `cluer-domain` no depende de ningún crate interno ni de APIs de sistema operativo.
 2. Los adaptadores sólo dependen de `cluer-domain`.
@@ -34,6 +34,7 @@ adaptadores: cluer-cloak, cluer-audio, cluer-screen, cluer-stt, cluer-llm, cluer
 4. Código de plataforma en **archivos separados** (`macos.rs`, `windows.rs`, `linux.rs` o `linux/{x11,wayland}.rs`) con `#[cfg(target_os = ...)]`, y sus dependencias en `[target.'cfg(...)'.dependencies]`.
 5. Todo puerto (trait) exige `Debug + Send + Sync`.
 6. Crate nuevo → añadirlo a `ALLOWED` en `xtask/src/arch.rs` (si no, el check falla).
+7. Secretos (API keys): siempre como `Secret` y guardados con `SecretStore` (llavero del SO). Nunca en archivos, logs, `Debug` ni en el binario. Nuevo proveedor de transcripción: ver `docs/TRANSCRIPCION.md`.
 
 ## Tests y cobertura
 - Toda lógica nueva lleva tests unitarios en el mismo archivo (`#[cfg(test)] mod tests`).

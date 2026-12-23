@@ -1,0 +1,43 @@
+//! Modelo local (pendiente): Parakeet v3 con sherpa-onnx o whisper.cpp.
+//! Se lista para que la UI lo muestre como "próximamente".
+
+use std::sync::Arc;
+
+use cluer_domain::{
+    AdapterError,
+    model::Secret,
+    ports::{ProviderKind, SpeechToText, SttProvider, SttProviderInfo, SttSettings},
+};
+
+#[derive(Debug, Default)]
+pub struct LocalProvider;
+
+impl SttProvider for LocalProvider {
+    fn info(&self) -> SttProviderInfo {
+        SttProviderInfo {
+            id: "local",
+            name: "Modelo local",
+            kind: ProviderKind::Local,
+            needs_api_key: false,
+            website: "",
+            available: false,
+        }
+    }
+
+    fn create(&self, _: &SttSettings, _: Option<Secret>) -> Result<Arc<dyn SpeechToText>, AdapterError> {
+        Err(AdapterError::NotImplemented("transcripción con modelo local"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listed_but_not_available() {
+        let p = LocalProvider;
+        assert!(!p.info().available);
+        assert!(!p.info().needs_api_key);
+        assert!(matches!(p.create(&SttSettings::default(), None), Err(AdapterError::NotImplemented(_))));
+    }
+}

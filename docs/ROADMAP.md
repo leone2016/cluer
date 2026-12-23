@@ -1,7 +1,7 @@
 # Cluer: roadmap por etapas
 
 Marca cada casilla al completarla (`- [x]`). Cada etapa termina con un **criterio de aceptación** que se comprueba a mano.
-Referencia funcional: [`referencia-cluely.md`](referencia-cluely.md). Arquitectura: [`ARQUITECTURA.md`](ARQUITECTURA.md).
+Referencia funcional: [`referencia-cluely.md`](referencia-cluely.md). Arquitectura: [`ARQUITECTURA.md`](ARQUITECTURA.md). Agente continuo: [`LIVE.md`](LIVE.md).
 
 Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W Linux Wayland
 
@@ -33,7 +33,8 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] `cargo xtask package` ejecuta `ci` antes de compilar el release (no se empaqueta si falla)
 - [x] Git inicializado + hooks: `pre-commit` → quick, `pre-push` → ci
 - [x] GitHub Actions: matriz macOS / Windows / Ubuntu + job de cobertura
-- [ ] Primer commit y subir a GitHub (el primer run de CI compilará por fin los adaptadores de 🪟 y 🐧)
+- [x] Primer commit
+- [ ] Subir a GitHub (el primer run de CI compilará por fin los adaptadores de 🪟 y 🐧)
 - [ ] Cuando GTK esté en CI: `CLUER_WITH_GTK=1` para lintear también `cluer-ui` y `apps/cluer`
 - [ ] (Opcional) `cargo-deny` (licencias/vulnerabilidades) y `cargo-machete`
 
@@ -118,7 +119,7 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 ## Etapa 3: Captura de pantalla
 - [x] 🍎 v0: `screencapture -x` (botón "Preguntar" informa tamaño y backend)
 - [ ] 🍎 Capturar la pantalla bajo el cursor (no sólo la principal)
-- [ ] 🍎 v1: ScreenCaptureKit (`SCScreenshotManager`) con `objc2-screen-capture-kit`
+- [ ] 🍎 v1: ScreenCaptureKit (`SCScreenshotManager`; comparte base con L1) con `objc2-screen-capture-kit`
 - [ ] 🪟 Windows.Graphics.Capture o crate `xcap`
 - [ ] 🐧X `xcap`
 - [ ] 🐧W Portal `Screenshot` con `ashpd` (ocultar el overlay antes de capturar)
@@ -130,10 +131,17 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 ---
 
 ## Etapa 4: Transcripción en vivo
+- [x] Puertos `SttProvider` (factory) + `SpeechToText` (strategy) + registro `cluer_stt::providers()`
+- [x] API keys cifradas en el llavero del SO (`cluer-secrets`) y `SttCatalog` (guardar/borrar/crear proveedor)
+- [x] `cluer-stt::soniox`: WebSocket `stt-rt-v6`, key en cabecera, parciales/finales por `<end>`, keepalive, errores traducidos
+- [x] `start_transcription`: `Receiver<AudioFrame>` → sesión STT → stream de `TranscriptEvent`
+- [x] `cluer-cli stt …`: guardar la clave y probar en tiempo real con micrófono o WAV
+- [x] Prueba real con clave de Soniox (`cluer-cli stt probar`) en español: funciona (2026-12-23)
 - [ ] Runtime `tokio` en el composition root y puente con GTK (`relm4` commands / `sender.oneshot_command`)
-- [ ] `cluer-stt::deepgram`: WebSocket, un stream por canal, parciales y finales
-- [ ] `cluer-stt::whisper_local` (opcional/offline) con `whisper-rs`
-- [ ] Conectar `take_frame_receivers()` → `SttStream.send` → `TranscriptEvent` → `Transcript`
+- [ ] Pantalla de ajustes: elegir proveedor, idiomas y guardar la clave (usa `SttCatalog`)
+- [ ] `cluer-stt::deepgram` (siguiente proveedor en la nube)
+- [ ] `cluer-stt::local`: modelo local (Parakeet v3 con sherpa-onnx, o whisper.cpp)
+- [ ] Conectar `take_frame_receivers()` → `start_transcription` → `Transcript` en la sesión
 - [ ] Panel de transcripción en vivo en la UI (Yo / Ellos, los parciales en gris)
 - [ ] Reconexión automática y backpressure (descartar audio si el STT va lento)
 
@@ -179,3 +187,63 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 ### Común
 - [ ] Auto-update (crate `self_update` o el updater de cada tienda)
 - [ ] Aviso legal en el onboarding (consentimiento de grabación)
+
+---
+
+# Pista Live: agente audiovisual continuo (EN PAUSA)
+
+> Aparcada el 2026-12-23: el modelo de visión necesario (~22 GB) no cabe en equipos normales. No se trabaja en L0–L4 hasta nueva decisión.
+
+Abierto y local primero. Diseño, mediciones y reglas: [`LIVE.md`](LIVE.md). Va en paralelo a las etapas 1–7, que no cambian de número.
+
+
+## L0: Prueba de viabilidad (antes de construir nada)
+- [x] Elegir candidatos abiertos con licencia que permita uso comercial
+- [x] Medir visión local: acierto y latencia (`spikes/l0-vision`)
+- [ ] Repetir con capturas reales, elegidas por la persona y sin datos privados
+- [ ] Accesibilidad de 🍎: ¿qué apps exponen sus controles y cuánto tarda leerlos?
+- [ ] Voz en español: latencia de Voxtral Realtime y Qwen3-TTS
+- [ ] Todo a la vez: memoria, latencia y temperatura durante 15 minutos
+- [ ] 10 tareas de varios pasos **proponiendo** acciones, sin ejecutarlas
+
+**Aceptación:** tabla de `LIVE.md` §7 completa y decisión escrita. Si alguna pieza abierta no llega, se decide ahí si se cambia por una comercial.
+
+## L1: Pantalla continua
+- [ ] Puerto `ScreenStream` en `cluer-domain` (fotograma con número y hora)
+- [ ] `FrameGate`: detecta cambio y espera a que la pantalla se estabilice, con tests
+- [ ] `LiveContext` que solo crece por el final, con colas acotadas y tests
+- [ ] 🍎 `SCStream` (ScreenCaptureKit)
+- [ ] Puerto `VisualAgent` y crate `cluer-operator`: precarga de fotogramas en llama.cpp
+- [ ] Apps excluidas de la captura
+- [ ] 🪟 Windows.Graphics.Capture · 🐧X XShm + XDamage · 🐧W portal ScreenCast + PipeWire
+
+**Aceptación:** 10 minutos sin que crezca la memoria; con la pantalla quieta no se envía nada; al preguntar, el fotograma ya está cargado.
+
+## L2: Voz continua
+- [ ] `cluer-stt`: Voxtral Realtime local (sirve también para la etapa 4)
+- [ ] Puerto `SpeechOutput` y crate `cluer-tts`
+- [ ] Callar al instante cuando la persona habla
+- [ ] Versión por encargo, para descartar los obsoletos
+
+**Aceptación:** conversación en español sin conexión a internet, y se puede interrumpir.
+
+## L3: Control del ordenador, con seguridad incluida
+- [ ] Puertos `InputController` y `UserActivity`, y crate `cluer-input`
+- [ ] `ActionPolicy`: permitir / confirmar / bloquear, con tests; el ejecutor solo acepta acciones autorizadas
+- [ ] Prioridad humana y parada (doble Escape, atajo, botón)
+- [ ] Indicador visible y registro de acciones
+- [ ] 🍎 `CGEvent` + permiso de Accesibilidad
+- [ ] `VisualAgent` pide y verifica acciones, en bucle **secuencial**
+- [ ] 🪟 `SendInput` · 🐧X XTEST · 🐧W portal RemoteDesktop
+
+**Aceptación:** completa una tarea sencilla; mover el ratón lo pausa; no envía ni borra nada sin confirmación.
+
+## L4: Todo en paralelo
+- [ ] `LiveEngine`: percepción, razonamiento, acción y voz simultáneos
+- [ ] Descartar acciones basadas en un fotograma obsoleto
+- [ ] Empezar pasos reversibles mientras la persona habla
+- [ ] Compactar el contexto y renovar la sesión sin cortes
+- [ ] Límite de duración
+- [ ] Repetir las 10 tareas de L0 y comparar con el bucle secuencial de L3
+
+**Aceptación:** es claramente más rápido que L3 en las mismas tareas, sin perder acierto.

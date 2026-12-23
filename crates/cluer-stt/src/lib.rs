@@ -1,41 +1,39 @@
-//! # cluer-stt (etapa 4)
+//! # cluer-stt
 //!
-//! Backends previstos, cada uno en su módulo:
-//! - `deepgram`: WebSocket (`tokio-tungstenite`), PCM 16 kHz, resultados parciales y finales.
-//! - `whisper_local`: `whisper-rs` (whisper.cpp) para modo offline/privado.
+//! Proveedores de transcripción. Cada uno vive en su propio módulo e implementa:
+//! - `SttProvider` (factory): se describe y crea su motor a partir de la configuración y la API key.
+//! - `SpeechToText` (strategy): abre sesiones de transcripción en tiempo real.
 //!
-//! Se abre **un stream por canal** (Me / Them): así no hace falta diarizar.
+//! ## Añadir un proveedor (p. ej. Deepgram)
+//! 1. Crear `src/deepgram/` con `protocol.rs` (lógica pura + tests), `client.rs` (transporte) y `mod.rs`.
+//! 2. Añadirlo a [`providers`]. Nada más: dominio, casos de uso y UI no cambian.
+//!
+//! Guía completa: `docs/TRANSCRIPCION.md`.
 
-use async_trait::async_trait;
-use cluer_domain::{
-    AdapterError,
-    model::AudioChannel,
-    ports::{SpeechToText, SttStream},
-};
+use std::sync::Arc;
 
-/// Marcador de posición hasta la etapa 4.
-#[derive(Debug, Default)]
-pub struct UnconfiguredStt;
+use cluer_domain::ports::SttProvider;
 
-#[async_trait]
-impl SpeechToText for UnconfiguredStt {
-    fn backend_name(&self) -> &'static str {
-        "unconfigured"
-    }
-    async fn open(&self, _: AudioChannel, _: u32) -> Result<Box<dyn SttStream>, AdapterError> {
-        Err(AdapterError::NotImplemented("STT en streaming (etapa 4)"))
-    }
+mod local;
+mod soniox;
+
+pub use local::LocalProvider;
+pub use soniox::SonioxProvider;
+
+/// Registro de proveedores disponibles, en el orden en que se muestran.
+pub fn providers() -> Vec<Arc<dyn SttProvider>> {
+    vec![Arc::new(SonioxProvider::default()), Arc::new(LocalProvider)]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn unconfigured_reports_not_implemented() {
-        let stt = UnconfiguredStt;
-        assert_eq!(stt.backend_name(), "unconfigured");
-        let r = futures::executor::block_on(stt.open(AudioChannel::Me, 16_000));
-        assert!(matches!(r, Err(AdapterError::NotImplemented(_))));
+    fn registry_has_unique_ids() {
+        let ids: Vec<_> = super::providers().iter().map(|p| p.info().id).collect();
+        let mut dedup = ids.clone();
+        dedup.sort_unstable();
+        dedup.dedup();
+        assert_eq!(ids.len(), dedup.len());
+        assert_eq!(ids[0], "soniox");
     }
 }

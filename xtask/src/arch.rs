@@ -15,6 +15,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("cluer-stt", &["cluer-domain"]),
     ("cluer-llm", &["cluer-domain"]),
     ("cluer-storage", &["cluer-domain"]),
+    ("cluer-secrets", &["cluer-domain"]),
+    ("cluer-cli", &["cluer-domain", "cluer-application", "cluer-stt", "cluer-secrets", "cluer-audio"]),
     ("cluer-ui", &["cluer-domain", "cluer-application"]),
     (
         "cluer",

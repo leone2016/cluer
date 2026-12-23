@@ -42,15 +42,17 @@
 | Crate | Puerto(s) | Archivos por plataforma | Estado |
 |---|---|---|---|
 | `cluer-domain` | define todos | — | ✅ |
-| `cluer-application` | consume | — | ✅ (sesión + ask + prompt) |
+| `cluer-application` | consume | — | ✅ (sesión + ask + prompt + catálogo STT + transcripción) |
 | `cluer-cloak` | `WindowCloak` | `macos.rs`, `windows.rs`, `linux/x11.rs`, `linux/wayland.rs`, `noop.rs` | macOS ✅ compila · Win/Linux escritos, sin compilar |
 | `cluer-audio` | `AudioSource` | `macos.rs`, `windows.rs`, `linux.rs`, `pcm_process.rs` (común) | macOS/Linux v0 (sidecar) · Win pendiente |
 | `cluer-screen` | `ScreenCapturer` | `macos.rs`, `windows.rs`, `linux.rs` | macOS v0 · resto pendiente |
-| `cluer-stt` | `SpeechToText` | (por backend, no por SO) | stub |
+| `cluer-stt` | `SttProvider` (factory) + `SpeechToText` (strategy) | por proveedor: `soniox/`, `local.rs` | Soniox ✅ (probado contra servidor falso) · local pendiente. Ver `docs/TRANSCRIPCION.md` |
+| `cluer-secrets` | `SecretStore` | `macos.rs` (Keychain), `windows.rs` (Credential Manager), `linux.rs` (Secret Service) | macOS ✅ · Win/Linux escritos, sin compilar |
 | `cluer-llm` | `LlmClient` | (por backend) | stub |
 | `cluer-storage` | `SessionRepository`, `ModeRepository` | — | en memoria |
 | `cluer-ui` | — | `native_handle/{macos,windows,linux}.rs` | escrito, falta GTK para compilar |
 | `apps/cluer` | — | — | escrito |
+| `apps/cluer-cli` | — | — | ✅ claves + prueba de transcripción por terminal |
 
 ## Matriz de ocultación ("undetectable") por plataforma
 
@@ -76,3 +78,7 @@ UI ◄─take_frame_receivers()─ [Receiver<AudioFrame>] × 2
       etapa 5: question::looks_like_question(Them) && mode.auto_suggest → AskAssistant
 UI ─Ask─► AskAssistant.execute(mode, transcript) → ScreenCapturer + LlmClient → TokenStream
 ```
+
+## Ampliación prevista: Cluer Live
+
+Añade los puertos `ScreenStream`, `VisualAgent`, `UiTree`, `SpeechOutput`, `InputController` y `UserActivity`, y los crates `cluer-operator`, `cluer-ui-tree`, `cluer-tts` y `cluer-input`. Las reglas de capas no cambian. Aún no hay código: ver [`LIVE.md`](LIVE.md).

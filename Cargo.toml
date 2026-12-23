@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/cluer", "xtask"]
+members = ["crates/*", "apps/cluer", "apps/cluer-cli", "xtask"]
 # Sin GTK instalado, `cargo check` / `cargo test` sólo compilan el núcleo y los adaptadores.
 # La UI y el binario se compilan explícitamente: `cargo run -p cluer`.
 default-members = [
@@ -12,6 +12,8 @@ default-members = [
     "crates/cluer-stt",
     "crates/cluer-llm",
     "crates/cluer-storage",
+    "crates/cluer-secrets",
+    "apps/cluer-cli",
 ]
 
 [workspace.package]
@@ -30,6 +32,7 @@ cluer-stt         = { path = "crates/cluer-stt" }
 cluer-llm         = { path = "crates/cluer-llm" }
 cluer-storage     = { path = "crates/cluer-storage" }
 cluer-ui          = { path = "crates/cluer-ui" }
+cluer-secrets     = { path = "crates/cluer-secrets" }
 
 # Externos
 thiserror    = "2"
@@ -46,6 +49,15 @@ objc2        = "0.6"
 objc2-app-kit    = "0.3"
 objc2-foundation = "0.3"
 windows      = "0.61"
+zeroize      = "1"
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+# Motor criptográfico de TLS: `aws-lc-rs` (el recomendado por rustls; incluye post-cuántico).
+rustls       = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
+keyring-core = "1.1"
+hound        = "3.5"
+rpassword    = "7.5"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # LINTS (equivalente a tslint/eslint). Se aplican a TODOS los crates mediante
