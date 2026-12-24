@@ -4,6 +4,7 @@
 
 pub mod audio;
 pub mod cloak;
+pub mod config;
 pub mod hotkeys;
 pub mod llm;
 pub mod permissions;
@@ -15,10 +16,11 @@ pub mod stt;
 
 pub use audio::{AudioSource, AudioStream};
 pub use cloak::{CloakCapabilities, CloakFeature, RawWindow, Support, WindowCloak, WindowRef};
+pub use config::{AppConfig, ConfigStore, SavedModel};
 pub use hotkeys::{GlobalHotkeys, HotkeyAction, HotkeyBinding, HotkeyHandler};
 pub use llm::{ChatMessage, ChatRole, LlmClient, LlmProvider, LlmRequest, LlmSettings, TokenStream};
 pub use permissions::{Permission, PermissionChecker, PermissionStatus};
-pub use provider::{Provider, ProviderInfo, ProviderKind};
+pub use provider::{AccountInfo, ModelInfo, Provider, ProviderInfo, ProviderKind};
 pub use screen::ScreenCapturer;
 pub use secrets::SecretStore;
 pub use storage::{ModeRepository, SessionRepository};

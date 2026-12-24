@@ -67,6 +67,8 @@ fn provider(base_url: &str, needs_key: bool) -> CompatProvider {
         base_url: base_url.into(),
         default_model: "modelo-x",
         fast: Some(serde_json::json!({ "reasoning_effort": "minimal" })),
+        models_api: super::ModelsApi::OpenAi,
+        account_api: super::AccountApi::DeepSeek,
     }
 }
 
@@ -185,4 +187,55 @@ fn token_stream_stops_on_error_and_on_close() {
     let closed: Vec<Result<&[u8], &str>> =
         vec![Ok(b"data: {\"choices\":[{\"delta\":{\"content\":\"c\"}}]}\n")];
     assert_eq!(block_on(tokens(stream::iter(closed)).collect::<Vec<_>>()).len(), 1);
+}
+
+#[tokio::test]
+async fn lists_models_and_reads_balance_from_the_web() {
+    let key = Secret::new("sk-falsa");
+    let (url, seen) =
+        fake_server("200 OK", r#"{"data":[{"id":"deepseek-flash"},{"id":"deepseek-pro"}]}"#).await;
+    let models = provider(&url, true).models(Some(&key)).await.unwrap();
+    assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["deepseek-flash", "deepseek-pro"]);
+    let req = seen.lock().unwrap().clone();
+    assert!(
+        req.starts_with("GET /v1/models ") && req.to_lowercase().contains("authorization: bearer sk-falsa")
+    );
+
+    let (url, seen) = fake_server(
+        "200 OK",
+        r#"{"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"2.00","granted_balance":"0","topped_up_balance":"2.00"}]}"#,
+    )
+    .await;
+    let acc = provider(&url, true).account(Some(&key)).await.unwrap();
+    assert_eq!(acc.lines, ["Saldo: USD 2.00 (recargado 2.00, regalado 0)"]);
+    assert!(seen.lock().unwrap().starts_with("GET /v1/user/balance "));
+
+    let (url, _) = fake_server("401 Unauthorized", r#"{"error":{"message":"bad key"}}"#).await;
+    assert!(matches!(provider(&url, true).models(Some(&key)).await, Err(AdapterError::PermissionDenied(_))));
+}
+
+#[tokio::test]
+async fn gemini_models_use_google_key_header_and_no_account() {
+    let (url, seen) = fake_server(
+        "200 OK",
+        r#"{"models":[{"name":"models/gemini-x","supportedGenerationMethods":["generateContent"]}]}"#,
+    )
+    .await;
+    let mut p = provider("http://127.0.0.1:9", true);
+    p.models_api = super::ModelsApi::Gemini { url: format!("{url}models") };
+    p.account_api = super::AccountApi::None;
+    let key = Secret::new("g-falsa");
+    assert_eq!(p.models(Some(&key)).await.unwrap()[0].id, "gemini-x");
+    assert!(seen.lock().unwrap().to_lowercase().contains("x-goog-api-key: g-falsa"));
+    assert!(matches!(p.account(Some(&key)).await, Err(AdapterError::Unsupported(_))));
+
+    let (url, _) = fake_server("200 OK", r#"{"data":{"usage":1.5,"limit":null}}"#).await;
+    let mut p = provider(&url, true);
+    p.account_api = super::AccountApi::OpenRouter;
+    assert_eq!(p.account(Some(&key)).await.unwrap().lines[0], "Gastado con esta clave: USD 1.50");
+    let (url, _) = fake_server("200 OK", "no es json").await;
+    assert!(
+        matches!(provider(&url, true).models(None).await, Err(AdapterError::Backend(m)) if m.contains("no válida"))
+    );
+    assert!(provider("http://127.0.0.1:9", true).models(None).await.is_err());
 }

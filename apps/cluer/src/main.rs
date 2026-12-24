@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use cluer_application::{LlmCatalog, SessionController, SttCatalog};
-use cluer_domain::ports::{LlmSettings, ModeRepository, SttSettings};
+use cluer_domain::ports::{AppConfig, ConfigStore, ModeRepository};
 use cluer_secrets::KeyringSecretStore;
-use cluer_storage::InMemoryStore;
+use cluer_storage::{InMemoryStore, TomlConfigStore};
 use cluer_ui::AppDeps;
 
 fn main() -> std::process::ExitCode {
@@ -33,6 +33,19 @@ fn main() -> std::process::ExitCode {
         }
     };
 
+    // Ajustes guardados (sin secretos). Si el archivo está roto, se arranca con los de fábrica.
+    let config_store = match TomlConfigStore::platform() {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!(error = %e, "no hay carpeta de configuración");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let config = config_store.load().unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "config.toml ilegible; se usan los ajustes de fábrica");
+        AppConfig::default()
+    });
+
     let deps = AppDeps {
         cloak: cluer_cloak::platform_cloak(),
         screen: cluer_screen::platform_capturer(),
@@ -40,10 +53,12 @@ fn main() -> std::process::ExitCode {
         modes,
         stt: SttCatalog::new(cluer_stt::providers(), secrets.clone()),
         llm: LlmCatalog::new(cluer_llm::providers(), secrets),
-        llm_settings: LlmSettings::default(),
-        stt_settings: SttSettings::default(),
+        llm_settings: config.llm,
+        stt_settings: config.stt,
         hotkeys: Box::new(cluer_hotkeys::GlobalHotkeyService::new()),
         permissions: cluer_permissions::platform_checker(),
+        config: Box::new(config_store),
+        start_mode: config.mode,
     };
 
     cluer_ui::run(deps);

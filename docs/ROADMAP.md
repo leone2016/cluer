@@ -217,11 +217,17 @@ desarrollo, la terminal; empaquetado, `Cluer.app`).
 - [ ] Página "Permisos" (▦ → Permisos…, y sola al arrancar si falta alguno): estado, "Pedir" y
       "Abrir Ajustes"; se relee al volver a la ventana. Falta probarla en el Mac
 - [x] Volver a comprobar los permisos al iniciar una sesión o al pulsar "Preguntar", con un aviso claro si falta alguno
-- [ ] Pantalla de ajustes: proveedores (STT y asistente), API keys (guardar/borrar, sin mostrarlas), modelo, idiomas
+- [x] Página "Ajustes" (▦ → Ajustes…): proveedor y modelo del asistente, proveedor e idiomas de la
+      transcripción, API keys (guardar/borrar en el llavero, sin mostrarlas)
 - [ ] Editor de modos: nombre, prompt, documentos de contexto, captura y sugerencia automática (viene de la etapa 5)
-- [ ] Cambiar proveedor y modelo del asistente **en tiempo de ejecución**: al iniciar la sesión y desde el
-      panel de ajustes, sin reiniciar la app (la siguiente pregunta ya usa el nuevo modelo)
-- [ ] Guardar la configuración (no secretos) en `dirs::config_dir()/cluer/config.toml`; los secretos siguen en el llavero
+- [x] Cambiar proveedor y modelo del asistente **en tiempo de ejecución** desde Ajustes: la siguiente
+      pregunta ya usa el nuevo; la transcripción cambia en la próxima sesión
+- [x] Configuración (no secretos) en `dirs::config_dir()/cluer/config.toml` con puerto `ConfigStore` y
+      `cluer-storage::TomlConfigStore`; también recuerda el último modo. Los secretos siguen en el llavero
+- [x] Varios modelos por proveedor y familia en Ajustes: lista guardada (`[[assistant.saved]]` / `[[transcription.saved]]`),
+      «+ Añadir modelo» con API key y **modelos buscados en la web** (DeepSeek/OpenRouter `/models`, Gemini API
+      propia, Soniox solo tiempo real), elegir el predeterminado y **saldo/consumo** (DeepSeek saldo, OpenRouter
+      gasto y límite de la clave, Soniox gastado este mes; Gemini no lo publica). Falta probarlo en el Mac.
 - [ ] La CLI avisa si falta un permiso y cómo darlo (ya avisa de la captura de pantalla)
 
 ### Overlay: plegar y desplegar

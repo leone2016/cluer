@@ -1,7 +1,11 @@
-//! # cluer-storage (etapa 6)
+//! # cluer-storage
 //!
-//! Backend previsto: `SQLite` (`rusqlite`) en el directorio de datos del usuario
-//! (`dirs::data_dir()/cluer`). Por ahora, implementación en memoria para la UI y los tests.
+//! - Configuración: `config.toml` en `dirs::config_dir()/cluer` ([`TomlConfigStore`]).
+//! - Sesiones y modos: en memoria por ahora; `SQLite` (`rusqlite`) en `dirs::data_dir()/cluer` más adelante.
+
+mod config;
+
+pub use config::TomlConfigStore;
 
 use std::sync::Mutex;
 

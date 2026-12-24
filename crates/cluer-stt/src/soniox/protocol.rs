@@ -21,9 +21,9 @@ pub(crate) const ENDPOINT_DELAY_MS: u32 = 1000;
 const END_TOKENS: [&str; 2] = ["<end>", "<fin>"];
 
 /// Primer mensaje de la sesión. La API key NO va aquí: va en la cabecera `Authorization`.
-pub(crate) fn start_request(language_hints: &[String], sample_rate: u32) -> String {
+pub(crate) fn start_request(model: &str, language_hints: &[String], sample_rate: u32) -> String {
     serde_json::json!({
-        "model": MODEL,
+        "model": model,
         "audio_format": "pcm_s16le",
         "sample_rate": sample_rate,
         "num_channels": 1,
@@ -64,6 +64,12 @@ pub(crate) fn parse(text: &str) -> Result<Parsed, AdapterError> {
     let r: Response = serde_json::from_str(text)
         .map_err(|e| AdapterError::Backend(format!("respuesta de Soniox no válida: {e}")))?;
     if let Some(code) = r.error_code {
+        // Un canal que no llegó a enviar audio (p. ej. nadie habló o no sonaba nada en el
+        // equipo) no es un fallo: la sesión simplemente termina sin texto.
+        if code == 400 && r.error_message.as_deref().is_some_and(|m| m.starts_with("No audio received")) {
+            tracing::info!("Soniox cerró un canal que no envió audio");
+            return Ok(Parsed { tokens: vec![], finished: true });
+        }
         return Err(error_for(code, r.error_type.as_deref(), r.error_message.as_deref()));
     }
     Ok(Parsed { tokens: r.tokens, finished: r.finished })
@@ -153,7 +159,8 @@ mod tests {
 
     #[test]
     fn start_request_has_no_key_and_right_format() {
-        let v: serde_json::Value = serde_json::from_str(&start_request(&["es".into()], 16_000)).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&start_request(MODEL, &["es".into()], 16_000)).unwrap();
         assert_eq!(v["model"], MODEL);
         assert_eq!(v["audio_format"], "pcm_s16le");
         assert_eq!(v["sample_rate"], 16_000);
@@ -215,5 +222,18 @@ mod tests {
         acc.push(&[tok("fin", true, None)]);
         assert!(matches!(acc.flush(), Some(TranscriptEvent::Final(u)) if u.text == "fin"));
         assert_eq!(pcm_bytes(&[1, -2]), vec![1, 0, 0xfe, 0xff]);
+    }
+
+    #[test]
+    fn no_audio_is_a_clean_end() {
+        let p = parse(
+            r#"{"error_code":400,"error_type":"invalid_request","error_message":"No audio received."}"#,
+        )
+        .unwrap();
+        assert!(p.finished && p.tokens.is_empty());
+        let other = parse(
+            r#"{"error_code":400,"error_type":"invalid_request","error_message":"Audio decode error."}"#,
+        );
+        assert!(matches!(other, Err(AdapterError::Backend(m)) if m.contains("decode")));
     }
 }

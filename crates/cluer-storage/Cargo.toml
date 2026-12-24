@@ -1,12 +1,15 @@
 [package]
 name = "cluer-storage"
-description = "Persistencia local de sesiones y modos. Etapa 6."
+description = "Persistencia local: configuración (TOML), sesiones y modos."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 cluer-domain.workspace = true
+dirs.workspace = true
+serde.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

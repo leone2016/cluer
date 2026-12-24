@@ -111,6 +111,17 @@ button.cluer-menu-item:hover { background-color: rgba(255, 255, 255, 0.12); }
 .cluer-ok { color: #8fe3a8; font-size: 12px; }
 .cluer-bad { color: #ff9b8f; font-size: 12px; }
 .cluer-warn { color: #ffd27a; font-size: 12px; }
+.cluer-field { font-size: 13px; color: #d0d0d8; }
+entry.cluer-field-entry, dropdown.cluer-field-entry > button {
+    background: none;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    box-shadow: none;
+    border-radius: 9px;
+    color: #f2f2f5;
+    min-height: 30px;
+}
+button.cluer-primary { background-color: rgba(124, 196, 255, 0.35); }
 tooltip {
     background-color: rgba(10, 10, 12, 0.96);
     color: #ffffff;

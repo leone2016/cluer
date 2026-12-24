@@ -16,7 +16,7 @@ use cluer_domain::ports::LlmProvider;
 mod compat;
 mod presets;
 
-pub use compat::CompatProvider;
+pub use compat::{AccountApi, CompatProvider, ModelsApi};
 
 /// Registro de proveedores, en el orden en que se muestran y se eligen por defecto.
 pub fn providers() -> Vec<Arc<dyn LlmProvider>> {

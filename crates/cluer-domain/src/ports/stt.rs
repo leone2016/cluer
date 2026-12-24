@@ -50,18 +50,22 @@ pub trait SpeechToText: std::fmt::Debug + Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SttSettings {
     pub provider: String,
+    /// Modelo; `None` = el recomendado por el proveedor.
+    pub model: Option<String>,
     /// Idiomas esperados, en códigos ISO 639-1 (`es`, `en`…).
     pub language_hints: Vec<String>,
 }
 
 impl Default for SttSettings {
     fn default() -> Self {
-        Self { provider: "soniox".into(), language_hints: vec!["es".into(), "en".into()] }
+        Self { provider: "soniox".into(), model: None, language_hints: vec!["es".into(), "en".into()] }
     }
 }
 
 /// Factory: crea el [`SpeechToText`] de un proveedor (se describe con [`Provider::info`]).
 pub trait SttProvider: Provider {
+    /// Modelo que se usa si la persona no elige otro.
+    fn default_model(&self) -> &'static str;
     fn create(&self, settings: &SttSettings, api_key: Option<Secret>)
     -> AdapterResult<Arc<dyn SpeechToText>>;
 }

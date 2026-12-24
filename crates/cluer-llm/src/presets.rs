@@ -4,7 +4,10 @@
 use cluer_domain::ports::{ProviderInfo, ProviderKind};
 use serde_json::json;
 
-use crate::compat::CompatProvider;
+use crate::compat::{AccountApi, CompatProvider, ModelsApi};
+
+/// Lista de modelos de la API propia de Gemini (hasta 1000 por página).
+const GEMINI_MODELS: &str = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
 
 /// El orden importa: sin elección explícita se usa el primero con API key guardada.
 /// `deepseek` va primero porque fue el más rápido al primer token (~1,9 s, 2026-12-23).
@@ -23,6 +26,8 @@ pub(crate) fn all() -> Vec<CompatProvider> {
             default_model: "deepseek-flash",
             // El razonamiento viene activado por defecto (esfuerzo alto).
             fast: Some(json!({ "thinking": { "type": "disabled" } })),
+            models_api: ModelsApi::OpenAi,
+            account_api: AccountApi::DeepSeek,
         },
         CompatProvider {
             info: ProviderInfo {
@@ -38,6 +43,9 @@ pub(crate) fn all() -> Vec<CompatProvider> {
             default_model: "gemini-3.5-flash-lite",
             // Gemini 3/4 no permite apagar el razonamiento; "minimal" es lo más rápido.
             fast: Some(json!({ "reasoning_effort": "minimal" })),
+            // La lista compatible de Google falla a menudo (401/501): se usa su API propia.
+            models_api: ModelsApi::Gemini { url: GEMINI_MODELS.into() },
+            account_api: AccountApi::None,
         },
         CompatProvider {
             info: ProviderInfo {
@@ -51,6 +59,8 @@ pub(crate) fn all() -> Vec<CompatProvider> {
             base_url: "https://openrouter.ai/api/v1".into(),
             default_model: "openrouter/auto",
             fast: Some(json!({ "reasoning": { "effort": "low", "exclude": true } })),
+            models_api: ModelsApi::OpenAi,
+            account_api: AccountApi::OpenRouter,
         },
     ]
 }

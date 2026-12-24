@@ -26,6 +26,9 @@ impl Provider for LocalProvider {
 }
 
 impl SttProvider for LocalProvider {
+    fn default_model(&self) -> &'static str {
+        "local"
+    }
     fn create(&self, _: &SttSettings, _: Option<Secret>) -> Result<Arc<dyn SpeechToText>, AdapterError> {
         Err(AdapterError::NotImplemented("transcripción con modelo local"))
     }
@@ -37,6 +40,7 @@ mod tests {
 
     #[test]
     fn listed_but_not_available() {
+        assert_eq!(LocalProvider.default_model(), "local");
         let p = LocalProvider;
         assert!(!p.info().available);
         assert!(!p.info().needs_api_key);

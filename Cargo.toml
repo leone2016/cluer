@@ -56,6 +56,8 @@ windows      = "0.61"
 zeroize      = "1"
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"
+toml         = "1"
+dirs         = "7"
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 # Motor criptográfico de TLS: `aws-lc-rs` (el recomendado por rustls; incluye post-cuántico).
 rustls       = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }

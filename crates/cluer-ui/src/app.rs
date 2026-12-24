@@ -11,8 +11,8 @@ use cluer_application::{
 use cluer_domain::{
     model::{AudioChannel, AudioFrame, Mode, ScreenshotPolicy, TranscriptEvent},
     ports::{
-        CloakFeature, GlobalHotkeys, HotkeyAction, HotkeyBinding, LlmSettings, Permission, PermissionChecker,
-        ScreenCapturer, SpeechToText, SttSettings, Support, WindowCloak,
+        CloakFeature, ConfigStore, GlobalHotkeys, HotkeyAction, HotkeyBinding, LlmSettings, Permission,
+        PermissionChecker, ScreenCapturer, SpeechToText, SttSettings, Support, WindowCloak,
     },
 };
 use futures::StreamExt;
@@ -25,9 +25,15 @@ use crate::{
     ask,
     chat_view::{self, Turn},
     icons::{self, Icon},
-    native_handle, permissions_view, style, transcript_view,
+    native_handle, permissions_view,
+    settings_view::{Family, SettingsMsg},
+    style, transcript_view,
     view::{self, AppWidgets, ChatDrawn, Drawn, set_class},
 };
+
+mod settings;
+
+use settings::SettingsState;
 
 /// El adaptador de macOS localiza la ventana por este título.
 pub const WINDOW_TITLE: &str = "Cluer Overlay";
@@ -47,6 +53,10 @@ pub struct AppDeps {
     pub llm_settings: LlmSettings,
     /// Permisos del sistema (micrófono, pantalla, audio del sistema).
     pub permissions: Box<dyn PermissionChecker>,
+    /// Dónde se guardan los ajustes (sin secretos).
+    pub config: Box<dyn ConfigStore>,
+    /// Id del modo con el que arrancar (el último usado).
+    pub start_mode: Option<String>,
     /// Atajos de teclado globales.
     pub hotkeys: Box<dyn GlobalHotkeys>,
 }
@@ -57,6 +67,7 @@ pub(crate) enum PanelView {
     Answer,
     Transcript,
     Permissions,
+    Settings,
 }
 
 /// Interruptores de la barra.
@@ -98,6 +109,7 @@ pub struct AppModel {
     pass_hotkey: Option<String>,
     /// Estado de los permisos (se vuelve a leer al volver a la ventana).
     perm_rows: Vec<PermissionRow>,
+    settings: SettingsState,
     /// Proveedor y modelo de la última pregunta, para el pie del panel.
     assistant: String,
 }
@@ -115,6 +127,9 @@ pub enum AppMsg {
     ToggleView,
     ClosePanel,
     ShowPermissions,
+    ShowSettings,
+    /// Acciones de la página de ajustes.
+    Settings(SettingsMsg),
     RequestPermission(Permission),
     OpenPermissionSettings(Permission),
     /// Volver a leer los permisos (al volver a Cluer o tras pedir uno).
@@ -177,7 +192,12 @@ impl SimpleComponent for AppModel {
     fn init(deps: Self::Init, window: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
         style::install();
         let names: Vec<String> = deps.modes.iter().map(|m| m.name.clone()).collect();
-        let widgets = view::build(&window, &names, &sender);
+        let mode_idx = deps
+            .start_mode
+            .as_ref()
+            .and_then(|id| deps.modes.iter().position(|m| &m.id.0 == id))
+            .unwrap_or(0);
+        let widgets = view::build(&window, &names, mode_idx, &sender);
         {
             let s = sender.clone();
             window.connect_map(move |_| s.input(AppMsg::Mapped));
@@ -194,7 +214,7 @@ impl SimpleComponent for AppModel {
         let model = AppModel {
             deps,
             window: window.clone(),
-            mode_idx: 0,
+            mode_idx,
             running: false,
             flags: Flags { invisible: true, with_screen: true, panel_closed: false },
             view: PanelView::Answer,
@@ -210,9 +230,16 @@ impl SimpleComponent for AppModel {
             click_through: false,
             pass_hotkey: None,
             perm_rows: vec![],
+            settings: SettingsState::default(),
             assistant: String::new(),
         };
         let mut model = model;
+        let saved = model.deps.config.load().ok();
+        model.settings = SettingsState::load(
+            saved.as_ref(),
+            model.current_default(Family::Llm),
+            model.current_default(Family::Stt),
+        );
         model.pass_hotkey = register_hotkeys(&*model.deps.hotkeys, &sender);
         ComponentParts { model, widgets }
     }
@@ -238,7 +265,14 @@ impl SimpleComponent for AppModel {
                 }
             }
             AppMsg::RefreshPermissions => self.refresh_permissions(),
-            AppMsg::ModeChanged(i) => self.mode_idx = usize::try_from(i).unwrap_or(0),
+            AppMsg::ShowSettings => self.show_settings(),
+            AppMsg::Settings(m) => self.on_settings(m, &sender),
+            AppMsg::ModeChanged(i) => {
+                self.mode_idx = usize::try_from(i).unwrap_or(0);
+                if let Err(e) = self.save_config() {
+                    tracing::warn!(error = %e, "no se pudo recordar el modo");
+                }
+            }
             AppMsg::Notice(s) => self.notify(s),
             AppMsg::Transcript(ev) => self.on_transcript(ev, &sender),
             AppMsg::Level(AudioChannel::Me, l) => self.level_me = l,
@@ -250,7 +284,7 @@ impl SimpleComponent for AppModel {
                 self.flags.panel_closed = false;
                 self.view = match self.view {
                     PanelView::Answer => PanelView::Transcript,
-                    PanelView::Transcript | PanelView::Permissions => PanelView::Answer,
+                    PanelView::Transcript | PanelView::Permissions | PanelView::Settings => PanelView::Answer,
                 };
             }
             AppMsg::ClosePanel => {
@@ -295,10 +329,18 @@ impl SimpleComponent for AppModel {
             PanelView::Answer => "chat",
             PanelView::Transcript => "transcript",
             PanelView::Permissions => "permissions",
+            PanelView::Settings => "settings",
         });
         w.stack.set_visible(page || !self.chat.is_empty());
         w.header.set_visible(page);
-        w.panel_title.set_label(if transcript { "TRANSCRIPCIÓN" } else { "PERMISOS" });
+        w.panel_title.set_label(match self.view {
+            PanelView::Transcript => "TRANSCRIPCIÓN",
+            PanelView::Settings => "AJUSTES",
+            PanelView::Answer | PanelView::Permissions => "PERMISOS",
+        });
+        if self.view == PanelView::Settings {
+            self.draw_settings(w, &sender);
+        }
         w.levels.set_visible(transcript && self.running);
         if w.perm_drawn != self.perm_rows {
             permissions_view::fill(&w.perm_box, &self.perm_rows, &sender);
@@ -461,9 +503,7 @@ impl AppModel {
                 let stt = match self.deps.stt.build(&self.deps.stt_settings) {
                     Ok(stt) => Some(stt),
                     Err(e) => {
-                        self.notify(format!(
-                            "Sin transcripción: {e}. Usa `cluer-cli stt guardar-clave soniox`."
-                        ));
+                        self.notify(format!("Sin transcripción: {e}. Pon la API key en ▦ → Ajustes…"));
                         None
                     }
                 };
@@ -600,7 +640,7 @@ impl AppModel {
         let llm = match self.deps.llm.build(&self.deps.llm_settings) {
             Ok(llm) => llm,
             Err(e) => {
-                self.notify(format!("Asistente: {e}. Usa `cluer-cli llm guardar-clave deepseek`."));
+                self.notify(format!("Asistente: {e}. Pon la API key en ▦ → Ajustes…"));
                 return;
             }
         };

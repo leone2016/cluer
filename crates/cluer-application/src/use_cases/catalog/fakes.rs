@@ -85,6 +85,9 @@ impl Provider for FakeProvider {
 }
 
 impl SttProvider for FakeProvider {
+    fn default_model(&self) -> &'static str {
+        "stt-falso"
+    }
     fn create(&self, _: &SttSettings, key: Option<Secret>) -> Result<Arc<dyn SpeechToText>, AdapterError> {
         Ok(Arc::new(FakeEngine(key.map(|k| k.expose().to_string()), String::new())))
     }
@@ -95,7 +98,7 @@ impl LlmProvider for FakeProvider {
         "modelo-por-defecto"
     }
     fn create(&self, s: &LlmSettings, key: Option<Secret>) -> Result<Arc<dyn LlmClient>, AdapterError> {
-        let model = s.model.clone().unwrap_or_else(|| self.default_model().into());
+        let model = s.model.clone().unwrap_or_else(|| LlmProvider::default_model(self).into());
         Ok(Arc::new(FakeEngine(key.map(|k| k.expose().to_string()), model)))
     }
 }

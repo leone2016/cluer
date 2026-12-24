@@ -59,6 +59,7 @@ fn stt_build_requires_key_only_for_cloud() {
     assert!(matches!(c.build(&settings("soon")), Err(SetupError::NotAvailable(_))));
     assert!(matches!(c.build(&settings("x")), Err(SetupError::UnknownProvider(_))));
     assert!(SetupError::EmptyApiKey.to_string().contains("vacía"));
+    assert_eq!(c.default_model("cloud").unwrap(), "stt-falso");
 }
 
 #[test]
@@ -87,4 +88,22 @@ fn llm_picks_first_configured_provider_and_default_model() {
     assert_eq!(c.build(&chosen).unwrap().model(), "m2");
     assert_eq!(c.default_model("cloud").unwrap(), "modelo-por-defecto");
     assert!(c.default_model("x").is_err());
+}
+
+#[test]
+fn models_and_account_need_the_key_then_ask_the_provider() {
+    let c = llm();
+    assert!(matches!(block_on(c.models("cloud2")), Err(SetupError::MissingApiKey(_))));
+    c.save_api_key("cloud2", &Secret::new("sk-1")).unwrap();
+    let copy = c.clone();
+    // El proveedor falso no publica modelos ni saldo: llega el error del adaptador.
+    assert!(matches!(
+        block_on(copy.models("cloud2")),
+        Err(SetupError::Adapter(AdapterError::Unsupported(_)))
+    ));
+    assert!(matches!(
+        block_on(copy.account("cloud2")),
+        Err(SetupError::Adapter(AdapterError::Unsupported(_)))
+    ));
+    assert!(matches!(block_on(c.account("x")), Err(SetupError::UnknownProvider(_))));
 }

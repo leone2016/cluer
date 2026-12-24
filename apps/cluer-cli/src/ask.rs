@@ -110,6 +110,8 @@ mod tests {
             base_url: "http://127.0.0.1:9".into(),
             default_model: "m",
             fast: None,
+            models_api: cluer_llm::ModelsApi::OpenAi,
+            account_api: cluer_llm::AccountApi::None,
         };
         let secrets = KeyringSecretStore::with_store(mock::Store::new().unwrap(), "cluer-ask-warn");
         let catalog = LlmCatalog::new(vec![Arc::new(offline)], Arc::new(secrets));

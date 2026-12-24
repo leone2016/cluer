@@ -8,8 +8,8 @@ use cluer_domain::{
     AdapterError,
     model::Secret,
     ports::{
-        LlmClient, LlmProvider, LlmSettings, Provider, ProviderInfo, SecretStore, SpeechToText, SttProvider,
-        SttSettings,
+        AccountInfo, LlmClient, LlmProvider, LlmSettings, ModelInfo, Provider, ProviderInfo, SecretStore,
+        SpeechToText, SttProvider, SttSettings,
     },
 };
 
@@ -36,6 +36,13 @@ pub struct ProviderCatalog<P: ?Sized> {
     family: &'static str,
     providers: Vec<Arc<P>>,
     secrets: Arc<dyn SecretStore>,
+}
+
+/// Copia barata (todo son `Arc`): para llevar el catálogo a una tarea asíncrona.
+impl<P: ?Sized> Clone for ProviderCatalog<P> {
+    fn clone(&self) -> Self {
+        Self { family: self.family, providers: self.providers.clone(), secrets: self.secrets.clone() }
+    }
 }
 
 pub type SttCatalog = ProviderCatalog<dyn SttProvider>;
@@ -79,6 +86,20 @@ impl<P: ?Sized + Provider> ProviderCatalog<P> {
         Ok(self.secrets.delete(&self.key_name(id))?)
     }
 
+    /// Modelos que ofrece el proveedor (consulta en la web con la clave guardada).
+    pub async fn models(&self, id: &str) -> Result<Vec<ModelInfo>, SetupError> {
+        let (provider, key) = self.prepare(id)?;
+        let provider = provider.clone();
+        Ok(provider.models(key.as_ref()).await?)
+    }
+
+    /// Saldo o consumo de la cuenta, si el proveedor lo permite.
+    pub async fn account(&self, id: &str) -> Result<AccountInfo, SetupError> {
+        let (provider, key) = self.prepare(id)?;
+        let provider = provider.clone();
+        Ok(provider.account(key.as_ref()).await?)
+    }
+
     pub fn has_api_key(&self, id: &str) -> Result<bool, SetupError> {
         self.keyed(id)?;
         Ok(self.secrets.get(&self.key_name(id))?.is_some())
@@ -119,6 +140,10 @@ impl SttCatalog {
     pub fn build(&self, settings: &SttSettings) -> Result<Arc<dyn SpeechToText>, SetupError> {
         let (provider, key) = self.prepare(&settings.provider)?;
         Ok(provider.create(settings, key)?)
+    }
+
+    pub fn default_model(&self, id: &str) -> Result<&'static str, SetupError> {
+        Ok(self.find(id)?.default_model())
     }
 }
 

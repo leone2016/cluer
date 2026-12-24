@@ -1,6 +1,9 @@
 //! Cliente del protocolo de chat compatible (Gemini, `DeepSeek`, `OpenRouter`, Ollama, LM Studio…).
 
+mod account;
 mod protocol;
+
+pub use account::{AccountApi, ModelsApi};
 
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
@@ -8,7 +11,10 @@ use async_trait::async_trait;
 use cluer_domain::{
     AdapterError,
     model::Secret,
-    ports::{LlmClient, LlmProvider, LlmRequest, LlmSettings, Provider, ProviderInfo, TokenStream},
+    ports::{
+        AccountInfo, LlmClient, LlmProvider, LlmRequest, LlmSettings, ModelInfo, Provider, ProviderInfo,
+        TokenStream,
+    },
 };
 use futures::{StreamExt, stream};
 
@@ -24,11 +30,53 @@ pub struct CompatProvider {
     /// Campos extra del proveedor para responder rápido (sin razonamiento largo).
     /// Si el modelo los rechaza (HTTP 400), se repite la petición sin ellos.
     pub fast: Option<serde_json::Value>,
+    /// Dónde pedir la lista de modelos.
+    pub models_api: ModelsApi,
+    /// Cómo consultar saldo o consumo.
+    pub account_api: AccountApi,
 }
 
+impl CompatProvider {
+    fn url(&self, path: &str) -> String {
+        format!("{}/{path}", self.base_url.trim_end_matches('/'))
+    }
+}
+
+#[async_trait]
 impl Provider for CompatProvider {
     fn info(&self) -> ProviderInfo {
         self.info.clone()
+    }
+
+    async fn models(&self, api_key: Option<&Secret>) -> Result<Vec<ModelInfo>, AdapterError> {
+        let id = self.info.id;
+        match &self.models_api {
+            ModelsApi::OpenAi => {
+                let v = account::get_json(id, &self.url("models"), api_key, account::Auth::Bearer).await?;
+                Ok(account::openai_models(&v))
+            }
+            ModelsApi::Gemini { url } => {
+                let v = account::get_json(id, url, api_key, account::Auth::GoogleKey).await?;
+                Ok(account::gemini_models(&v))
+            }
+        }
+    }
+
+    async fn account(&self, api_key: Option<&Secret>) -> Result<AccountInfo, AdapterError> {
+        let id = self.info.id;
+        let bearer = account::Auth::Bearer;
+        match self.account_api {
+            AccountApi::None => Err(AdapterError::Unsupported(format!(
+                "{} no permite consultar el saldo por API; revísalo en su web",
+                self.info.name
+            ))),
+            AccountApi::DeepSeek => Ok(account::deepseek_account(
+                &account::get_json(id, &self.url("user/balance"), api_key, bearer).await?,
+            )),
+            AccountApi::OpenRouter => Ok(account::openrouter_account(
+                &account::get_json(id, &self.url("key"), api_key, bearer).await?,
+            )),
+        }
     }
 }
 

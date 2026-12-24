@@ -96,7 +96,7 @@ async fn fake_soniox(script: Script) -> (String, Arc<Mutex<Seen>>) {
 }
 
 fn provider(url: &str, keepalive: Duration) -> SonioxProvider {
-    SonioxProvider { url: url.into(), keepalive }
+    SonioxProvider { url: url.into(), api: "http://127.0.0.1:9/v1".into(), keepalive }
 }
 
 fn frame(n: usize) -> AudioFrame {
@@ -114,7 +114,7 @@ async fn run(
     pause: Duration,
 ) -> (Vec<Result<TranscriptEvent, AdapterError>>, Arc<Mutex<Seen>>) {
     let (url, seen) = fake_soniox(script).await;
-    let settings = SttSettings { provider: "soniox".into(), language_hints: vec!["es".into()] };
+    let settings = SttSettings { provider: "soniox".into(), model: None, language_hints: vec!["es".into()] };
     let stt = provider(&url, keepalive).create(&settings, Some(Secret::new("sk-test"))).unwrap();
     assert_eq!(stt.provider_id(), "soniox");
     let session = stt.open(AudioChannel::Them, 16_000).await.unwrap();
@@ -235,4 +235,53 @@ async fn wss_handshake_reaches_tls_without_panic() {
         .create(&SttSettings::default(), Some(Secret::new("k")))
         .unwrap();
     assert!(matches!(stt.open(AudioChannel::Me, 16_000).await, Err(AdapterError::Backend(_))));
+}
+
+/// Servidor HTTP falso: responde una vez y devuelve la línea de la petición.
+async fn http_once(status: &'static str, body: &'static str) -> (String, tokio::task::JoinHandle<String>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 8192];
+        let n = sock.read(&mut buf).await.unwrap();
+        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+        let resp =
+            format!("HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+        sock.write_all(resp.as_bytes()).await.unwrap();
+        req
+    });
+    (url, task)
+}
+
+#[tokio::test]
+async fn lists_models_and_monthly_usage() {
+    let key = Secret::new("soniox-falsa");
+    let (api, req) =
+        http_once("200 OK", r#"{"models":[{"id":"stt-rt-v6","transcription_mode":"real_time"}]}"#).await;
+    let p = SonioxProvider { url: String::new(), api, keepalive: super::KEEPALIVE };
+    assert_eq!(p.models(Some(&key)).await.unwrap()[0].id, "stt-rt-v6");
+    let req = req.await.unwrap();
+    assert!(req.starts_with("GET /v1/models ") && req.to_lowercase().contains("bearer soniox-falsa"));
+
+    let (api, req) =
+        http_once("200 OK", r#"{"total":{"total_cost_usd":"1.5","total_duration_ms":120000}}"#).await;
+    let p = SonioxProvider { url: String::new(), api, keepalive: super::KEEPALIVE };
+    assert_eq!(p.account(Some(&key)).await.unwrap().lines[0], "Gastado este mes: USD 1.50 (2 min de audio)");
+    assert!(req.await.unwrap().starts_with("GET /v1/usage/summary?start_time="));
+
+    let (api, _) = http_once("401 Unauthorized", r#"{"error_type":"unauthenticated","message":"bad"}"#).await;
+    let p = SonioxProvider { url: String::new(), api, keepalive: super::KEEPALIVE };
+    assert!(matches!(p.models(Some(&key)).await, Err(AdapterError::PermissionDenied(_))));
+    assert!(matches!(p.models(None).await, Err(AdapterError::PermissionDenied(_))));
+    let (api, _) = http_once("200 OK", "no es json").await;
+    let p = SonioxProvider { url: String::new(), api, keepalive: super::KEEPALIVE };
+    assert!(p.account(Some(&key)).await.is_err());
+    let p = SonioxProvider {
+        url: String::new(),
+        api: "http://127.0.0.1:9/v1".into(),
+        keepalive: super::KEEPALIVE,
+    };
+    assert!(p.models(Some(&key)).await.is_err());
 }
