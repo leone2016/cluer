@@ -59,4 +59,40 @@ impl Mode {
             },
         ]
     }
+
+    /// El modo de fábrica con ese id, si lo es.
+    pub fn builtin(id: &ModeId) -> Option<Mode> {
+        Mode::builtins().into_iter().find(|m| &m.id == id)
+    }
+
+    /// Lista completa: los de fábrica (o su versión editada, en su sitio) y después los propios.
+    pub fn with_builtins(saved: Vec<Mode>) -> Vec<Mode> {
+        let mut saved = saved;
+        let mut all: Vec<Mode> = Mode::builtins()
+            .into_iter()
+            .map(|b| match saved.iter().position(|m| m.id == b.id) {
+                Some(i) => saved.remove(i),
+                None => b,
+            })
+            .collect();
+        all.extend(saved);
+        all
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edited_builtins_keep_their_place() {
+        let mut meeting = Mode::builtin(&ModeId("meeting".into())).unwrap();
+        meeting.name = "Juntas".into();
+        let mine = Mode { id: ModeId("mio".into()), name: "Mío".into(), ..meeting.clone() };
+        let all = Mode::with_builtins(vec![mine.clone(), meeting.clone()]);
+        let names: Vec<&str> = all.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["General", "Juntas", "Ventas", "Mío"]);
+        assert_eq!(Mode::with_builtins(vec![]), Mode::builtins());
+        assert!(Mode::builtin(&ModeId("mio".into())).is_none());
+    }
 }

@@ -1,10 +1,10 @@
 //! Configuración en `config.toml` (`dirs::config_dir()/cluer`). Nunca guarda secretos.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use cluer_domain::{
     AdapterError,
-    ports::{AppConfig, ConfigStore, LlmSettings, SavedModel, SttSettings},
+    ports::{AppConfig, ConfigStore, HotkeyAction, HotkeyBinding, LlmSettings, SavedModel, SttSettings},
 };
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,22 @@ struct File {
     mode: Option<String>,
     assistant: Family,
     transcription: Family,
+    history: History,
+    /// `[shortcuts]`: id de la acción → teclas (`""` = desactivado). Solo los cambiados.
+    shortcuts: BTreeMap<String, String>,
+}
+
+/// `[history]`.
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+struct History {
+    save_captures: bool,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self { save_captures: true }
+    }
 }
 
 /// Una familia (asistente o transcripción): predeterminado + lista guardada.
@@ -57,6 +73,8 @@ impl From<&AppConfig> for File {
                 languages: Some(c.stt.language_hints.clone()),
                 saved: to_saved(&c.stt_models),
             },
+            history: History { save_captures: c.save_captures },
+            shortcuts: c.hotkeys.iter().map(|b| (b.action.id().to_owned(), b.keys.clone())).collect(),
         }
     }
 }
@@ -74,6 +92,15 @@ impl From<File> for AppConfig {
                 language_hints: f.transcription.languages.unwrap_or(stt_default.language_hints),
             },
             stt_models: from_saved(f.transcription.saved),
+            save_captures: f.history.save_captures,
+            // Una acción que esta versión no conoce se ignora.
+            hotkeys: f
+                .shortcuts
+                .into_iter()
+                .filter_map(|(id, keys)| {
+                    HotkeyAction::from_id(&id).map(|action| HotkeyBinding { action, keys })
+                })
+                .collect(),
         }
     }
 }
@@ -152,13 +179,20 @@ mod tests {
             mode: Some("meeting".into()),
             llm_models: vec![SavedModel { provider: "gemini".into(), model: "gemini-x".into() }],
             stt_models: vec![SavedModel { provider: "soniox".into(), model: "stt-rt-v5".into() }],
+            save_captures: false,
+            hotkeys: vec![
+                HotkeyBinding { action: HotkeyAction::Ask, keys: "Alt+CmdOrCtrl+Enter".into() },
+                HotkeyBinding { action: HotkeyAction::NewChat, keys: String::new() },
+            ],
         };
         s.save(&c).unwrap();
         assert_eq!(s.load().unwrap(), c);
         let text = std::fs::read_to_string(&s.path).unwrap();
         assert!(text.contains("[assistant]") && text.contains("provider = \"gemini\""));
         assert!(text.contains("[[assistant.saved]]"));
-        assert!(!text.to_lowercase().contains("key"));
+        assert!(text.contains("save_captures = false"));
+        assert!(text.contains("[shortcuts]") && text.contains("new_chat = \"\""));
+        assert!(!text.to_lowercase().contains("api"));
         assert!(s.location().ends_with("config.toml"));
     }
 
@@ -170,6 +204,10 @@ mod tests {
         let c = s.load().unwrap();
         assert_eq!(c.llm.model.as_deref(), Some("m"));
         assert_eq!(c.stt, SttSettings::default());
+        assert!(c.save_captures, "sin [history], las capturas se guardan");
+        std::fs::write(&s.path, "[shortcuts]\nask = \"Alt+KeyA\"\nfuture_action = \"Alt+KeyB\"\n").unwrap();
+        let c = s.load().unwrap();
+        assert_eq!(c.hotkeys, vec![HotkeyBinding { action: HotkeyAction::Ask, keys: "Alt+KeyA".into() }]);
         std::fs::write(&s.path, "esto no es toml [").unwrap();
         assert!(matches!(s.load(), Err(AdapterError::Backend(m)) if m.contains("no es válido")));
         // Un directorio en lugar de archivo no se puede leer.

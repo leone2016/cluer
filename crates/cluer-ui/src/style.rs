@@ -9,7 +9,7 @@ window.cluer-overlay { background: transparent; }
     border-radius: 30px;
     padding: 5px;
 }
-.cluer-frame.cloaked { border-color: rgba(255, 255, 255, 0.92); }
+.cluer-frame.cloaked { border-color: rgba(150, 150, 156, 0.85); }
 /* Click-through: más transparente, para que se note que los clics pasan de largo. */
 .cluer-frame.passthrough { opacity: 0.55; }
 
@@ -69,6 +69,21 @@ button.cluer-pill, button.cluer-view {
 button.cluer-pill:hover, button.cluer-view:hover { background-color: rgba(255, 255, 255, 0.18); }
 button.cluer-view { background-color: transparent; padding: 3px 4px 3px 10px; }
 button.cluer-view.active { background-color: rgba(255, 255, 255, 0.14); }
+button.cluer-pill.active { background-color: rgba(255, 255, 255, 0.28); }
+/* Segunda barra del historial: fija arriba de la página, separada del contenido. */
+.cluer-subbar { padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.cluer-shortcut-head { color: rgba(242, 242, 245, 0.5); font-size: 12px; padding: 0 6px 6px 36px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.cluer-shortcut-row { padding: 5px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+button.cluer-keys { background: none; border: none; box-shadow: none; padding: 3px 4px; min-height: 0; border-radius: 9px; }
+button.cluer-keys:hover { background-color: rgba(255, 255, 255, 0.08); }
+button.cluer-keys.editing { background-color: rgba(255, 255, 255, 0.16); }
+label.cluer-key { background-color: rgba(255, 255, 255, 0.10); border-radius: 6px; padding: 2px 8px; min-width: 12px; font-size: 13px; }
+button.cluer-keys.cluer-danger label.cluer-key { color: rgb(255, 138, 138); }
+label.cluer-keys-text { color: rgba(242, 242, 245, 0.75); padding: 2px 6px; font-size: 13px; }
+button.cluer-reset:disabled { opacity: 0.3; }
+textview.cluer-text, textview.cluer-text > text { background-color: transparent; color: #f2f2f5; }
+scrolledwindow.cluer-text-scroll { background-color: rgba(255, 255, 255, 0.10); border-radius: 9px; }
+label.cluer-hint { color: rgba(242, 242, 245, 0.5); font-size: 12px; margin-top: 10px; }
 .cluer-view-arrow {
     background-color: rgba(255, 255, 255, 0.16);
     border-radius: 9px;
@@ -108,6 +123,20 @@ button.cluer-menu-item:hover { background-color: rgba(255, 255, 255, 0.12); }
     padding: 10px 12px;
 }
 .cluer-perm-title { font-weight: 700; }
+/* Filas del historial: son botones, sin el fondo claro que GTK da a todo botón. */
+button.cluer-history-row {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.06);
+    border: none;
+    border-radius: 12px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #f2f2f5;
+    padding: 10px 12px;
+}
+button.cluer-history-row:hover { background-color: rgba(255, 255, 255, 0.12); }
+button.cluer-history-row:active { background-color: rgba(255, 255, 255, 0.18); }
+button.cluer-pill.cluer-danger { background-color: rgba(255, 99, 88, 0.35); }
 .cluer-ok { color: #8fe3a8; font-size: 12px; }
 .cluer-bad { color: #ff9b8f; font-size: 12px; }
 .cluer-warn { color: #ffd27a; font-size: 12px; }
@@ -156,10 +185,54 @@ tooltip {
 .cluer-code { font-family: monospace; font-size: 13px; color: #e8e8ee; }
 button.cluer-copy { padding: 4px; }
 .cluer-transcript { font-size: 13px; }
+/* Capturas: miniatura en el chat/historial y visor grande. */
+picture.cluer-thumb { border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.14); }
+/* Transcripción como chat: Ellos a la izquierda, Yo a la derecha. */
+.cluer-tname { font-size: 11px; font-weight: 700; margin: 0 6px; }
+.cluer-tname.them { color: #ffb86b; }
+.cluer-tname.me { color: #7cc4ff; }
+.cluer-tbubble { font-size: 13px; padding: 7px 11px; border-radius: 14px; color: #f2f2f5; }
+.cluer-tbubble.them { background-color: rgba(255, 255, 255, 0.10); border-bottom-left-radius: 4px; }
+.cluer-tbubble.me { background-color: rgba(124, 196, 255, 0.24); border-bottom-right-radius: 4px; }
+.cluer-tbubble.partial { color: #b4b4be; font-style: italic; }
 .cluer-notice { font-size: 12px; color: #ffb4a9; }
 .cluer-status { font-size: 11px; color: #a0a0aa; }
 scrolledwindow.cluer-scroll { background: transparent; }
 ";
+
+/// Tooltips invisibles: GTK los dibuja en una ventana aparte, que no hereda la exclusión de
+/// capturas, así que en modo indetectable se verían al compartir pantalla.
+const NO_TOOLTIPS: &str =
+    "tooltip, tooltip * { opacity: 0; } tooltip { margin: 0; padding: 0; box-shadow: none; }";
+
+thread_local! {
+    static TOOLTIPS_OFF: std::cell::RefCell<Option<gtk::CssProvider>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Oculta (`true`) o vuelve a mostrar los tooltips de toda la app.
+pub(crate) fn hide_tooltips(hide: bool) {
+    let Some(display) = gdk::Display::default() else { return };
+    TOOLTIPS_OFF.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        match (hide, slot.take()) {
+            (true, None) => {
+                let provider = gtk::CssProvider::new();
+                #[allow(deprecated)]
+                provider.load_from_data(NO_TOOLTIPS);
+                // Por encima de la hoja de Cluer, para que gane a `tooltip { … }`.
+                gtk::style_context_add_provider_for_display(
+                    &display,
+                    &provider,
+                    gtk::STYLE_PROVIDER_PRIORITY_USER,
+                );
+                *slot = Some(provider);
+            }
+            (false, Some(provider)) => gtk::style_context_remove_provider_for_display(&display, &provider),
+            (true, kept @ Some(_)) => *slot = kept,
+            (false, None) => {}
+        }
+    });
+}
 
 pub(crate) fn install() {
     let provider = gtk::CssProvider::new();

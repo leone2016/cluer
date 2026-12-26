@@ -13,6 +13,7 @@ cluer-secrets.workspace = true
 cluer-audio.workspace = true
 cluer-llm.workspace = true
 cluer-screen.workspace = true
+cluer-permissions.workspace = true
 futures.workspace = true
 hound.workspace = true
 rpassword.workspace = true

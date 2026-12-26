@@ -41,6 +41,8 @@ pub enum SettingsMsg {
     /// Saldo de un proveedor: nombre y líneas, o el error.
     AccountFound(Family, String, Result<Vec<String>, String>),
     SaveLanguages(String),
+    /// Guardar o no las capturas en el historial.
+    SaveCaptures(bool),
 }
 
 /// Controles de una familia.
@@ -66,6 +68,7 @@ pub(crate) struct SettingsWidgets {
     pub(crate) llm: FamilyWidgets,
     pub(crate) stt: FamilyWidgets,
     pub(crate) languages: gtk::Entry,
+    pub(crate) save_captures: gtk::CheckButton,
     pub(crate) note: gtk::Label,
     pub(crate) location: gtk::Label,
     pub(crate) filled: u64,
@@ -271,11 +274,25 @@ pub(crate) fn build(into: &gtk::Box, sender: &ComponentSender<AppModel>) -> Sett
         let (s, l) = (sender.clone(), languages.clone());
         save.connect_clicked(move |_| send(&s, SettingsMsg::SaveLanguages(l.text().to_string())));
     }
+    into.append(&section("HISTORIAL"));
+    let save_captures = gtk::CheckButton::builder()
+        .label("Guardar las capturas de pantalla en el historial (WebP, solo en este equipo)")
+        .css_classes(["cluer-field"])
+        .build();
+    {
+        let s = sender.clone();
+        save_captures.connect_toggled(move |c| send(&s, SettingsMsg::SaveCaptures(c.is_active())));
+    }
+    into.append(&save_captures);
+    into.append(&small(
+        "Se ven en miniatura en el chat y en el historial. Nunca se vuelven a mandar al asistente.",
+        "cluer-status",
+    ));
     let note = small("", "cluer-ok");
     into.append(&note);
     let location = small("", "cluer-status");
     into.append(&location);
-    SettingsWidgets { llm, stt, languages, note, location, filled: 0 }
+    SettingsWidgets { llm, stt, languages, save_captures, note, location, filled: 0 }
 }
 
 /// Fila de un modelo guardado: nombre, "Predeterminado"/"Usar" y quitar.

@@ -33,9 +33,30 @@ pub struct Screenshot {
     pub taken_at: SystemTime,
 }
 
+/// Imagen ya decodificada (RGBA, 4 bytes por píxel, filas seguidas) para mostrarla.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RgbaImage {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// Sin volcar los píxeles al log.
+impl std::fmt::Debug for RgbaImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RgbaImage({}x{})", self.width, self.height)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ImageFormat;
+    use super::{ImageFormat, RgbaImage};
+
+    #[test]
+    fn rgba_debug_has_no_pixels() {
+        let i = RgbaImage { width: 2, height: 1, pixels: vec![0; 8] };
+        assert_eq!(format!("{i:?}"), "RgbaImage(2x1)");
+    }
 
     #[test]
     fn mime_types() {

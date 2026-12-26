@@ -4,7 +4,7 @@ use std::fmt::Debug;
 
 use crate::{
     AdapterError,
-    ports::{LlmSettings, SttSettings},
+    ports::{HotkeyBinding, LlmSettings, SttSettings},
 };
 
 /// Un modelo que la persona añadió a su lista (proveedor + modelo).
@@ -14,7 +14,7 @@ pub struct SavedModel {
     pub model: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     /// Asistente predeterminado (el que responde).
     pub llm: LlmSettings,
@@ -25,6 +25,24 @@ pub struct AppConfig {
     pub stt_models: Vec<SavedModel>,
     /// Id del último modo elegido.
     pub mode: Option<String>,
+    /// Guardar en el historial las capturas que se mandan al asistente.
+    pub save_captures: bool,
+    /// Atajos cambiados por la persona (los demás, de fábrica). Teclas vacías = desactivado.
+    pub hotkeys: Vec<HotkeyBinding>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            llm: LlmSettings::default(),
+            llm_models: vec![],
+            stt: SttSettings::default(),
+            stt_models: vec![],
+            mode: None,
+            save_captures: true,
+            hotkeys: vec![],
+        }
+    }
 }
 
 pub trait ConfigStore: Debug + Send + Sync {

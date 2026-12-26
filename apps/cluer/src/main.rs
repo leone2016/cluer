@@ -6,20 +6,36 @@ use std::sync::Arc;
 use cluer_application::{LlmCatalog, SessionController, SttCatalog};
 use cluer_domain::ports::{AppConfig, ConfigStore, ModeRepository};
 use cluer_secrets::KeyringSecretStore;
-use cluer_storage::{InMemoryStore, TomlConfigStore};
+use cluer_storage::{FileCaptureStore, InMemoryStore, SqliteSessionStore, TomlConfigStore, TomlModeStore};
 use cluer_ui::AppDeps;
 
 fn main() -> std::process::ExitCode {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
 
-    let store = InMemoryStore::default();
-    let modes = match store.all() {
-        Ok(modes) => modes,
+    // Sin icono en el Dock desde el principio, antes de que exista la ventana: en macOS solo las
+    // apps "accesorio" pueden mostrarse sobre otra app a pantalla completa, y se decide al mostrarla.
+    let cloak: Arc<dyn cluer_domain::ports::WindowCloak> = Arc::from(cluer_cloak::platform_cloak());
+    let nowhere =
+        cluer_domain::ports::WindowRef { title: String::new(), raw: cluer_domain::ports::RawWindow::Unknown };
+    if let Err(e) = cloak.set_hidden_from_taskbar(&nowhere, true) {
+        tracing::debug!(error = %e, "no se pudo ocultar del Dock al arrancar");
+    }
+
+    let mode_repo: Box<dyn ModeRepository> = match TomlModeStore::platform() {
+        Ok(s) => {
+            tracing::info!(path = %s.location(), "modos");
+            Box::new(s)
+        }
         Err(e) => {
-            tracing::error!(error = %e, "no se pudieron cargar los modos");
-            return std::process::ExitCode::FAILURE;
+            tracing::error!(error = %e, "sin carpeta para los modos: se guardan solo en memoria");
+            Box::new(InMemoryStore::default())
         }
     };
+    let modes = mode_repo.all().unwrap_or_else(|e| {
+        // Un modes.toml roto no impide arrancar: se usan los de fábrica.
+        tracing::error!(error = %e, "no se pudieron cargar los modos");
+        cluer_domain::model::Mode::builtins()
+    });
 
     let mic = cluer_audio::microphone_source();
     let system = cluer_audio::system_audio_source();
@@ -46,18 +62,39 @@ fn main() -> std::process::ExitCode {
         AppConfig::default()
     });
 
+    // Historial de sesiones. Si la base no abre, se sigue sin guardar (avisado en el log).
+    let sessions: Box<dyn cluer_domain::ports::SessionRepository> = match SqliteSessionStore::platform() {
+        Ok(db) => {
+            tracing::info!(path = %db.location(), "historial de sesiones");
+            Box::new(db)
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "no se pudo abrir el historial; las sesiones no se guardarán al cerrar");
+            Box::new(InMemoryStore::default())
+        }
+    };
+
+    // Capturas de las sesiones (WebP). Sin carpeta de datos, van a una temporal.
+    let captures = FileCaptureStore::platform().unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "sin carpeta de datos; las capturas van a una carpeta temporal");
+        FileCaptureStore::at(std::env::temp_dir().join("cluer-captures"))
+    });
+
     let deps = AppDeps {
-        cloak: cluer_cloak::platform_cloak(),
+        cloak,
         screen: cluer_screen::platform_capturer(),
         session: SessionController::new(vec![mic, system]),
         modes,
+        mode_repo,
         stt: SttCatalog::new(cluer_stt::providers(), secrets.clone()),
         llm: LlmCatalog::new(cluer_llm::providers(), secrets),
         llm_settings: config.llm,
         stt_settings: config.stt,
-        hotkeys: Box::new(cluer_hotkeys::GlobalHotkeyService::new()),
+        hotkeys: cluer_hotkeys::platform(),
         permissions: cluer_permissions::platform_checker(),
         config: Box::new(config_store),
+        sessions,
+        captures: Arc::new(captures),
         start_mode: config.mode,
     };
 

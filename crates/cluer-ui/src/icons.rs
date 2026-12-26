@@ -19,6 +19,18 @@ pub(crate) enum Icon {
     ArrowLeft,
     Copy,
     Pointer,
+    Window,
+    Chat,
+    ChatPlus,
+    Gear,
+    Mic,
+    BoxUp,
+    BoxDown,
+    BoxLeft,
+    BoxRight,
+    ScrollUp,
+    ScrollDown,
+    Reset,
 }
 
 const HEAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="rgb(242,242,245)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#;
@@ -53,6 +65,26 @@ fn body(icon: Icon) -> &'static str {
         Icon::Copy => {
             r#"<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 4.5A2.5 2.5 0 0 0 13.5 2h-8A2.5 2.5 0 0 0 3 4.5v8A2.5 2.5 0 0 0 5.5 15"/>"#
         }
+        Icon::Window => {
+            r#"<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 8h.01M10 8h.01M13 8h.01"/>"#
+        }
+        Icon::Chat => {
+            r#"<path d="M21 12a8.5 8.5 0 0 1-12.5 7.5L3 21l1.5-5.5A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>"#
+        }
+        Icon::ChatPlus => r#"<path d="M4 4h16v12H9l-5 4z"/><path d="M12 7v6M9 10h6"/>"#,
+        Icon::Gear => {
+            r#"<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>"#
+        }
+        Icon::Mic => {
+            r#"<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>"#
+        }
+        Icon::BoxUp => r#"<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 14l4-4 4 4"/>"#,
+        Icon::BoxDown => r#"<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M8 10l4 4 4-4"/>"#,
+        Icon::BoxLeft => r#"<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M14 8l-4 4 4 4"/>"#,
+        Icon::BoxRight => r#"<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M10 8l4 4-4 4"/>"#,
+        Icon::ScrollUp => r#"<path d="M5 3h14M12 21V8M7 12l5-5 5 5"/>"#,
+        Icon::ScrollDown => r#"<path d="M5 21h14M12 3v13M7 12l5 5 5-5"/>"#,
+        Icon::Reset => r#"<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 3v5h5"/>"#,
     }
 }
 
@@ -90,6 +122,18 @@ fn fallback(icon: Icon) -> &'static str {
         Icon::ArrowLeft => "←",
         Icon::Pointer => "⇱",
         Icon::Copy => "⧉",
+        Icon::Window => "▭",
+        Icon::Chat => "💬",
+        Icon::ChatPlus => "＋",
+        Icon::Gear => "⚙",
+        Icon::Mic => "🎙",
+        Icon::BoxUp => "⇡",
+        Icon::BoxDown => "⇣",
+        Icon::BoxLeft => "⇠",
+        Icon::BoxRight => "⇢",
+        Icon::ScrollUp => "⤒",
+        Icon::ScrollDown => "⤓",
+        Icon::Reset => "↺",
     }
 }
 
@@ -138,6 +182,18 @@ mod tests {
             Icon::ArrowLeft,
             Icon::Copy,
             Icon::Pointer,
+            Icon::Window,
+            Icon::Chat,
+            Icon::ChatPlus,
+            Icon::Gear,
+            Icon::Mic,
+            Icon::BoxUp,
+            Icon::BoxDown,
+            Icon::BoxLeft,
+            Icon::BoxRight,
+            Icon::ScrollUp,
+            Icon::ScrollDown,
+            Icon::Reset,
         ] {
             let s = svg(i);
             assert!(s.starts_with("<svg") && s.ends_with("</svg>"));

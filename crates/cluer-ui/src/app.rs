@@ -4,35 +4,51 @@ use cluer_application::{
     AutoSuggest, LiveTranscript, LlmCatalog, QuickAction, SessionController, SttCatalog, metered,
     start_transcription,
     use_cases::{
+        overlay::{self, FoldButton},
         permissions::{self, PermissionRow},
         session::{STT_SAMPLE_RATE, SessionError},
     },
 };
 use cluer_domain::{
-    model::{AudioChannel, AudioFrame, Mode, ScreenshotPolicy, TranscriptEvent},
+    model::{
+        AudioChannel, AudioFrame, Mode, Screenshot, ScreenshotPolicy, Session, SessionCapture, SessionId,
+        TranscriptEvent,
+    },
     ports::{
-        CloakFeature, ConfigStore, GlobalHotkeys, HotkeyAction, HotkeyBinding, LlmSettings, Permission,
-        PermissionChecker, ScreenCapturer, SpeechToText, SttSettings, Support, WindowCloak,
+        CaptureStore, CloakFeature, ConfigStore, GlobalHotkeys, HotkeyAction, LlmSettings, ModeRepository,
+        Permission, PermissionChecker, ScreenCapturer, SessionRepository, SpeechToText, SttSettings, Support,
+        WindowCloak,
     },
 };
 use futures::StreamExt;
 use relm4::{
     ComponentParts, ComponentSender, SimpleComponent,
-    gtk::{self, glib, prelude::*},
+    gtk::{self, gdk, glib, prelude::*},
 };
 
 use crate::{
     ask,
     chat_view::{self, Turn},
+    history_view::HistoryMsg,
     icons::{self, Icon},
+    modes_view::ModesMsg,
     native_handle, permissions_view,
+    pointer_watch::{self, ClickPass},
     settings_view::{Family, SettingsMsg},
+    shortcuts_view::ShortcutsMsg,
     style, transcript_view,
-    view::{self, AppWidgets, ChatDrawn, Drawn, set_class},
+    view::{self, AppWidgets, Drawn, set_class},
 };
 
+mod captures;
+mod history;
+mod hotkeys;
+mod modes;
 mod settings;
 
+use history::HistoryState;
+use hotkeys::ShortcutsState;
+use modes::ModesState;
 use settings::SettingsState;
 
 /// El adaptador de macOS localiza la ventana por este título.
@@ -41,10 +57,12 @@ pub const WINDOW_TITLE: &str = "Cluer Overlay";
 /// Dependencias inyectadas por el composition root.
 #[derive(Debug)]
 pub struct AppDeps {
-    pub cloak: Box<dyn WindowCloak>,
+    pub cloak: Arc<dyn WindowCloak>,
     pub screen: Arc<dyn ScreenCapturer>,
     pub session: SessionController,
     pub modes: Vec<Mode>,
+    /// Dónde se guardan los modos propios y los de fábrica editados.
+    pub mode_repo: Box<dyn ModeRepository>,
     /// Proveedores de transcripción y sus API keys.
     pub stt: SttCatalog,
     pub stt_settings: SttSettings,
@@ -55,6 +73,10 @@ pub struct AppDeps {
     pub permissions: Box<dyn PermissionChecker>,
     /// Dónde se guardan los ajustes (sin secretos).
     pub config: Box<dyn ConfigStore>,
+    /// Sesiones terminadas (historial).
+    pub sessions: Box<dyn SessionRepository>,
+    /// Capturas de las sesiones (archivos WebP).
+    pub captures: Arc<dyn CaptureStore>,
     /// Id del modo con el que arrancar (el último usado).
     pub start_mode: Option<String>,
     /// Atajos de teclado globales.
@@ -68,6 +90,11 @@ pub(crate) enum PanelView {
     Transcript,
     Permissions,
     Settings,
+    History,
+    Shortcuts,
+    Modes,
+    /// Captura en grande (se vuelve a la vista anterior al cerrar).
+    Image,
 }
 
 /// Interruptores de la barra.
@@ -105,11 +132,26 @@ pub struct AppModel {
     answering: bool,
     /// Los clics atraviesan el overlay.
     click_through: bool,
-    /// Atajo global para salir del click-through; `None` si no se pudo registrar.
-    pass_hotkey: Option<String>,
+    /// Compartido con el vigilante del puntero (la parte transparente deja pasar clics).
+    pass: ClickPass,
+    /// Atajos globales (configurables).
+    keys: ShortcutsState,
+    /// Editor de modos.
+    modes: ModesState,
     /// Estado de los permisos (se vuelve a leer al volver a la ventana).
     perm_rows: Vec<PermissionRow>,
     settings: SettingsState,
+    history: HistoryState,
+    /// Preguntas y respuestas de la sesión en curso (se guardan con ella).
+    session_turns: Vec<(String, String)>,
+    /// Sesión cuyo resumen se está escribiendo en el chat.
+    pending_summary: Option<SessionId>,
+    /// Sesión guardada que se está reanudando (lo nuevo se le suma al detener).
+    resuming: Option<Session>,
+    /// Capturas de la sesión en curso, enlazadas a sus preguntas.
+    session_captures: Vec<SessionCapture>,
+    /// Captura abierta en grande y la vista a la que se vuelve al cerrarla.
+    viewer: Option<(gdk::Texture, PanelView)>,
     /// Proveedor y modelo de la última pregunta, para el pie del panel.
     assistant: String,
 }
@@ -125,17 +167,32 @@ pub enum AppMsg {
     ToggleScreen,
     /// Alterna el panel entre la respuesta y la transcripción.
     ToggleView,
-    ClosePanel,
+    /// Plegar el panel o, si está plegado, desplegarlo.
+    TogglePanel,
+    /// Desplegar el panel (clic en el campo de texto).
+    OpenPanel,
     ShowPermissions,
     ShowSettings,
     /// Acciones de la página de ajustes.
     Settings(SettingsMsg),
+    /// Acciones de la página de historial.
+    History(HistoryMsg),
+    /// La captura que se acaba de mandar al asistente (para verla y guardarla).
+    Captured(Screenshot),
+    ShowImage(gdk::Texture),
+    CloseImage,
     RequestPermission(Permission),
     OpenPermissionSettings(Permission),
     /// Volver a leer los permisos (al volver a Cluer o tras pedir uno).
     RefreshPermissions,
     /// Activar o desactivar que los clics atraviesen el overlay (botón o atajo global).
     ToggleClickThrough,
+    /// Se pulsó un atajo global.
+    Hotkey(HotkeyAction),
+    /// Acciones de la página de atajos.
+    Shortcuts(ShortcutsMsg),
+    /// Acciones del editor de modos.
+    Modes(ModesMsg),
     /// Fin del click-through con tiempo (cuando no hay atajo global).
     EndClickThrough,
     /// Vaciar la conversación con el asistente.
@@ -197,7 +254,8 @@ impl SimpleComponent for AppModel {
             .as_ref()
             .and_then(|id| deps.modes.iter().position(|m| &m.id.0 == id))
             .unwrap_or(0);
-        let widgets = view::build(&window, &names, mode_idx, &sender);
+        let keys = ShortcutsState::default();
+        let widgets = view::build(&window, &names, mode_idx, &keys.capturing, &sender);
         {
             let s = sender.clone();
             window.connect_map(move |_| s.input(AppMsg::Mapped));
@@ -228,19 +286,32 @@ impl SimpleComponent for AppModel {
             chat: vec![],
             answering: false,
             click_through: false,
-            pass_hotkey: None,
+            pass: ClickPass::default(),
+            keys,
+            modes: ModesState::default(),
             perm_rows: vec![],
             settings: SettingsState::default(),
+            history: HistoryState::default(),
+            session_turns: vec![],
+            pending_summary: None,
+            resuming: None,
+            session_captures: vec![],
+            viewer: None,
             assistant: String::new(),
         };
         let mut model = model;
+        pointer_watch::watch(&window, &widgets.frame, model.deps.cloak.clone(), &model.pass);
+        pointer_watch::keep_on_top(&window, model.deps.cloak.clone());
         let saved = model.deps.config.load().ok();
+
         model.settings = SettingsState::load(
             saved.as_ref(),
             model.current_default(Family::Llm),
             model.current_default(Family::Stt),
         );
-        model.pass_hotkey = register_hotkeys(&*model.deps.hotkeys, &sender);
+        model.settings.save_captures = saved.as_ref().is_none_or(|c| c.save_captures);
+        model.keys.overrides = saved.as_ref().map(|c| c.hotkeys.clone()).unwrap_or_default();
+        model.apply_shortcuts(&sender);
         ComponentParts { model, widgets }
     }
 
@@ -267,8 +338,13 @@ impl SimpleComponent for AppModel {
             AppMsg::RefreshPermissions => self.refresh_permissions(),
             AppMsg::ShowSettings => self.show_settings(),
             AppMsg::Settings(m) => self.on_settings(m, &sender),
+            AppMsg::History(m) => self.on_history(m, &sender),
+            AppMsg::Captured(shot) => self.on_captured(&shot, &sender),
+            AppMsg::ShowImage(texture) => self.show_image(texture),
+            AppMsg::CloseImage => self.close_image(),
             AppMsg::ModeChanged(i) => {
                 self.mode_idx = usize::try_from(i).unwrap_or(0);
+                self.modes.rev += 1;
                 if let Err(e) = self.save_config() {
                     tracing::warn!(error = %e, "no se pudo recordar el modo");
                 }
@@ -284,19 +360,30 @@ impl SimpleComponent for AppModel {
                 self.flags.panel_closed = false;
                 self.view = match self.view {
                     PanelView::Answer => PanelView::Transcript,
-                    PanelView::Transcript | PanelView::Permissions | PanelView::Settings => PanelView::Answer,
+                    PanelView::Transcript
+                    | PanelView::Permissions
+                    | PanelView::Settings
+                    | PanelView::History
+                    | PanelView::Shortcuts
+                    | PanelView::Modes
+                    | PanelView::Image => PanelView::Answer,
                 };
             }
-            AppMsg::ClosePanel => {
+            AppMsg::TogglePanel if self.flags.panel_closed => self.flags.panel_closed = false,
+            AppMsg::TogglePanel => {
                 self.flags.panel_closed = true;
                 self.notice.clear();
             }
+            AppMsg::OpenPanel => self.flags.panel_closed = false,
             AppMsg::Ask(q) => {
                 let q = q.map(|q| q.trim().to_owned()).filter(|q| !q.is_empty());
                 self.ask(q.clone().unwrap_or_default(), q, &sender);
             }
             AppMsg::Quick(a) => self.ask(a.label().into(), a.prompt().map(str::to_owned), &sender),
             AppMsg::ToggleClickThrough => self.set_click_through(!self.click_through, &sender),
+            AppMsg::Hotkey(a) => self.on_hotkey(a, &sender),
+            AppMsg::Shortcuts(m) => self.on_shortcuts(m, &sender),
+            AppMsg::Modes(m) => self.on_modes(m),
             AppMsg::EndClickThrough => self.set_click_through(false, &sender),
             AppMsg::NewChat => {
                 if !self.answering {
@@ -310,47 +397,80 @@ impl SimpleComponent for AppModel {
                     turn.answer.push_str(&t);
                 }
             }
-            AppMsg::AnswerDone => self.answering = false,
-            AppMsg::AnswerFailed(e) => {
-                self.answering = false;
-                self.notify(format!("El asistente falló: {e}"));
-            }
+            AppMsg::AnswerDone => self.answer_done(),
+            AppMsg::AnswerFailed(e) => self.answer_failed(&e),
         }
+        self.leave_shortcuts_if_hidden(&sender);
     }
 
     fn update_view(&self, w: &mut AppWidgets, sender: ComponentSender<Self>) {
         self.draw_bar(w);
         let transcript = self.view == PanelView::Transcript;
         let page = self.view != PanelView::Answer;
-        let show = !self.flags.panel_closed && (page || !self.chat.is_empty() || !self.notice.is_empty());
+        let has_content = page || !self.chat.is_empty() || !self.notice.is_empty();
+        let (show, fold) = overlay::panel_state(self.flags.panel_closed, has_content);
         w.content.set_visible(show);
-        w.back_btn.set_visible(show);
+        w.back_btn.set_visible(fold.is_some());
+        if let Some(f) = fold
+            && w.drawn.fold != Some(f)
+        {
+            w.drawn.fold = Some(f);
+            let (icon, tip) = match f {
+                FoldButton::Fold => (Icon::ArrowLeft, "Plegar"),
+                FoldButton::Unfold => (Icon::ArrowDown, "Desplegar"),
+            };
+            icons::set(&w.back_btn, icon, view::ICON);
+            w.back_btn.set_tooltip_text(Some(tip));
+        }
         w.stack.set_visible_child_name(match self.view {
             PanelView::Answer => "chat",
             PanelView::Transcript => "transcript",
             PanelView::Permissions => "permissions",
             PanelView::Settings => "settings",
+            PanelView::History => "history",
+            PanelView::Shortcuts => "shortcuts",
+            PanelView::Modes => "modes",
+            PanelView::Image => "image",
         });
         w.stack.set_visible(page || !self.chat.is_empty());
         w.header.set_visible(page);
         w.panel_title.set_label(match self.view {
             PanelView::Transcript => "TRANSCRIPCIÓN",
             PanelView::Settings => "AJUSTES",
+            PanelView::History => "HISTORIAL",
+            PanelView::Shortcuts => "ATAJOS DE TECLADO",
+            PanelView::Modes => "MODOS",
+            PanelView::Image => "CAPTURA",
             PanelView::Answer | PanelView::Permissions => "PERMISOS",
         });
         if self.view == PanelView::Settings {
             self.draw_settings(w, &sender);
         }
+        if self.view == PanelView::History {
+            self.draw_history(w, &sender);
+        }
+        if self.view == PanelView::Image {
+            self.draw_viewer(w);
+        }
+        self.draw_shortcuts(w, &sender);
+        self.draw_modes(w, &sender);
         w.levels.set_visible(transcript && self.running);
         if w.perm_drawn != self.perm_rows {
             permissions_view::fill(&w.perm_box, &self.perm_rows, &sender);
             w.perm_drawn.clone_from(&self.perm_rows);
         }
         w.levels.set_label(&format!("Yo {}  Ellos {}", bar(self.level_me), bar(self.level_them)));
-        self.draw_chat(w);
-        w.transcript.set_markup(&transcript_view::markup(&self.live.lines(transcript_view::VISIBLE_LINES)));
-        if transcript {
-            scroll_to_end(&w.transcript_scroll);
+        self.draw_chat(w, &sender);
+        // Solo se rehacen las burbujas si cambió algo (el panel se redibuja con cada nivel de audio).
+        let lines = self.live.lines(transcript_view::VISIBLE_LINES);
+        if w.transcript_drawn != lines {
+            transcript_view::fill(&w.transcript_box, &lines, "La transcripción aparecerá aquí.");
+            w.transcript_drawn = lines;
+            if transcript {
+                // Tras colocar las burbujas nuevas, para que el final ya cuente en el scroll.
+                let scroll = w.transcript_scroll.clone();
+                glib::idle_add_local_once(move || scroll_to_end(&scroll));
+            }
         }
         w.notice.set_visible(!self.notice.is_empty());
         w.notice.set_label(&self.notice);
@@ -371,38 +491,6 @@ impl AppModel {
     }
 
     /// Dibuja los turnos nuevos y rehace solo la última respuesta si cambió.
-    fn draw_chat(&self, w: &mut AppWidgets) {
-        let d = &mut w.chat;
-        if self.chat.len() < d.turns {
-            while let Some(c) = w.chat_box.first_child() {
-                w.chat_box.remove(&c);
-            }
-            *d = ChatDrawn::default();
-        }
-        let mut changed = false;
-        for turn in self.chat.iter().skip(d.turns) {
-            w.chat_box.append(&chat_view::question(turn));
-            let answer = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
-            w.chat_box.append(&answer);
-            d.last_answer = Some(answer);
-            d.answer_len = usize::MAX;
-            changed = true;
-        }
-        d.turns = self.chat.len();
-        if let (Some(turn), Some(answer)) = (self.chat.last(), &d.last_answer)
-            && (turn.answer.len() != d.answer_len || self.answering != d.thinking)
-        {
-            chat_view::fill_answer(answer, &turn.answer, self.answering);
-            d.answer_len = turn.answer.len();
-            d.thinking = self.answering;
-            changed = true;
-        }
-        if changed && self.answering {
-            let scroll = w.chat_scroll.clone();
-            gtk::glib::idle_add_local_once(move || scroll_to_end(&scroll));
-        }
-    }
-
     /// Íconos y clases de la barra; solo se redibujan si cambió su estado.
     fn draw_bar(&self, w: &mut AppWidgets) {
         let transcript = self.view == PanelView::Transcript;
@@ -411,6 +499,8 @@ impl AppModel {
             running: Some(self.running),
             with_screen: Some(self.flags.with_screen),
             transcript: Some(transcript),
+            // El botón de plegar lo dibuja `update_view`.
+            fold: w.drawn.fold,
         };
         if w.drawn.invisible != now.invisible {
             icons::set(
@@ -424,15 +514,11 @@ impl AppModel {
                 "Visible: sale en capturas y al compartir pantalla"
             }));
             set_class(&w.frame, "cloaked", self.flags.invisible);
+            style::hide_tooltips(self.flags.invisible);
             set_class(&w.cloak_btn, "active", self.flags.invisible);
         }
         if w.drawn.running != now.running {
             icons::set(&w.session_btn, if self.running { Icon::Stop } else { Icon::Wave }, view::ICON);
-            w.session_btn.set_tooltip_text(Some(if self.running {
-                "Detener la sesión (deja de escuchar y de cobrar transcripción)"
-            } else {
-                "Iniciar sesión: escuchar y transcribir la conversación"
-            }));
             set_class(&w.session_btn, "live", self.running);
         }
         if w.drawn.with_screen != now.with_screen {
@@ -452,14 +538,13 @@ impl AppModel {
             set_class(&w.view_btn, "active", transcript);
         }
         w.drawn = now;
-        w.ask_btn.set_sensitive(!self.answering);
         w.new_chat_btn.set_visible(!self.chat.is_empty());
         w.new_chat_btn.set_sensitive(!self.answering);
         w.send_btn.set_sensitive(!self.answering);
         w.logo_btn.set_tooltip_text(Some(&self.cloak_status));
         set_class(&w.pass_btn, "active", self.click_through);
         set_class(&w.frame, "passthrough", self.click_through);
-        w.pass_btn.set_tooltip_text(Some(&match &self.pass_hotkey {
+        w.pass_btn.set_tooltip_text(Some(&match self.shortcut(HotkeyAction::ToggleClickThrough) {
             Some(keys) => {
                 format!("Click-through: los clics atraviesan Cluer. Actívalo y desactívalo con {keys}")
             }
@@ -477,11 +562,8 @@ impl AppModel {
 
     fn toggle_session(&mut self, sender: &ComponentSender<Self>) {
         if self.running {
-            match self.deps.session.stop() {
-                Ok(_) => self.status = "sesión detenida".into(),
-                Err(e) => self.notify(e.to_string()),
-            }
             self.running = false;
+            self.finish_session(sender);
             self.level_me = 0;
             self.level_them = 0;
             return;
@@ -499,6 +581,8 @@ impl AppModel {
                 self.running = true;
                 self.live = LiveTranscript::default();
                 self.auto.reset();
+                self.session_turns.clear();
+                self.session_captures.clear();
                 let failed: Vec<String> = report.failed.iter().map(|(c, e)| format!("{c:?}: {e}")).collect();
                 let stt = match self.deps.stt.build(&self.deps.stt_settings) {
                     Ok(stt) => Some(stt),
@@ -531,25 +615,6 @@ impl AppModel {
 /// Sin atajo global, el click-through se apaga solo pasado este tiempo
 /// (si no, no habría forma de volver a hacer clic en Cluer).
 const CLICK_THROUGH_FALLBACK: Duration = Duration::from_secs(10);
-
-/// Registra los atajos globales; devuelve el texto del atajo de click-through si funcionó.
-fn register_hotkeys(hotkeys: &dyn GlobalHotkeys, sender: &ComponentSender<AppModel>) -> Option<String> {
-    let bindings = HotkeyBinding::defaults();
-    let s = sender.clone();
-    let handler = Box::new(move |action| match action {
-        HotkeyAction::ToggleClickThrough => s.input(AppMsg::ToggleClickThrough),
-    });
-    match hotkeys.register(&bindings, handler) {
-        Ok(()) => bindings
-            .iter()
-            .find(|b| b.action == HotkeyAction::ToggleClickThrough)
-            .map(|b| b.label(cfg!(target_os = "macos"))),
-        Err(e) => {
-            tracing::warn!(error = %e, "sin atajos globales");
-            None
-        }
-    }
-}
 
 /// Error de transcripción de un canal: al registro y al panel, con el nombre del canal.
 fn channel_error(sender: &ComponentSender<AppModel>, ch: AudioChannel, e: &impl std::fmt::Display) {
@@ -658,11 +723,7 @@ impl AppModel {
             self.notify(warn);
         }
         let history = chat_view::history(&self.chat);
-        self.chat.push(Turn {
-            question: bubble,
-            answer: String::new(),
-            with_screen: mode.screenshot != ScreenshotPolicy::Never,
-        });
+        self.chat.push(Turn::new(bubble, "", mode.screenshot != ScreenshotPolicy::Never));
         self.notice.clear();
         self.assistant = format!(" · Asistente: {} ({})", llm.backend_name(), llm.model());
         self.answering = true;
@@ -676,12 +737,17 @@ impl AppModel {
         if on == self.click_through {
             return;
         }
-        let wref = native_handle::window_ref(&self.window);
-        if let Err(e) = self.deps.cloak.set_click_through(&wref, on) {
-            return self.notify(format!("Click-through: {e}"));
+        // En Linux lo aplica el vigilante con la región de entrada (también en Wayland).
+        if !native_handle::USES_INPUT_REGION {
+            let wref = native_handle::window_ref(&self.window);
+            if let Err(e) = self.deps.cloak.set_click_through(&wref, on) {
+                return self.notify(format!("Click-through: {e}"));
+            }
+            self.pass.applied.set(on);
         }
         self.click_through = on;
-        if on && self.pass_hotkey.is_none() {
+        self.pass.user.set(on);
+        if on && self.shortcut(HotkeyAction::ToggleClickThrough).is_none() {
             let s = sender.clone();
             glib::timeout_add_local_once(CLICK_THROUGH_FALLBACK, move || s.input(AppMsg::EndClickThrough));
         }

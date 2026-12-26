@@ -8,14 +8,17 @@ use std::{
     time::Duration,
 };
 
-use cluer_application::{ProviderCatalog, SttCatalog, start_transcription};
+use cluer_application::{ProviderCatalog, SttCatalog, start_transcription, use_cases::permissions};
 use cluer_domain::{
     model::{AudioChannel, AudioFrame, Secret, TranscriptEvent},
-    ports::{Provider, ProviderKind, SttSettings},
+    ports::{Permission, PermissionChecker, Provider, ProviderKind, SttSettings},
 };
 use futures::StreamExt;
 
-use crate::{args::Source, wav};
+use crate::{
+    args::{Command, Source},
+    wav,
+};
 
 pub(crate) const SAMPLE_RATE: u32 = 16_000;
 const CHUNK: usize = SAMPLE_RATE as usize / 10;
@@ -144,6 +147,16 @@ fn show(event: &TranscriptEvent, out: Out<'_>) -> Result<(), String> {
     r.and_then(|()| out.flush()).map_err(|e| e.to_string())
 }
 
+/// Aviso previo si al comando le falta un permiso (no lo detiene: el sistema puede preguntarlo).
+pub(crate) fn preflight(checker: &dyn PermissionChecker, command: &Command) -> Option<String> {
+    let needs: &[Permission] = match command {
+        Command::Test { source: Source::Microphone, .. } => &[Permission::Microphone],
+        Command::Ask { screenshot: true, .. } => &[Permission::ScreenRecording],
+        _ => &[],
+    };
+    permissions::cli_warning(checker, needs)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -152,6 +165,47 @@ mod tests {
     use keyring_core::mock;
 
     use super::*;
+
+    #[derive(Debug)]
+    struct Denied;
+    impl PermissionChecker for Denied {
+        fn platform(&self) -> &'static str {
+            "macos"
+        }
+        fn permissions(&self) -> Vec<Permission> {
+            vec![Permission::Microphone, Permission::ScreenRecording]
+        }
+        fn status(&self, _: Permission) -> cluer_domain::ports::PermissionStatus {
+            cluer_domain::ports::PermissionStatus::Denied
+        }
+        fn request(&self, _: Permission) -> Result<(), cluer_domain::AdapterError> {
+            Ok(())
+        }
+        fn open_settings(&self, _: Permission) -> Result<(), cluer_domain::AdapterError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn preflight_warns_only_when_needed() {
+        let mic = Command::Test { settings: SttSettings::default(), source: Source::Microphone };
+        assert!(preflight(&Denied, &mic).unwrap().contains("Micrófono"));
+        let wav = Command::Test { settings: SttSettings::default(), source: Source::Wav("a.wav".into()) };
+        assert_eq!(preflight(&Denied, &wav), None);
+        let ask = |screenshot| Command::Ask {
+            settings: cluer_domain::ports::LlmSettings::default(),
+            question: "q".into(),
+            screenshot,
+        };
+        assert!(preflight(&Denied, &ask(true)).unwrap().contains("Grabación de pantalla"));
+        assert_eq!(preflight(&Denied, &ask(false)), None);
+        assert_eq!(preflight(&Denied, &Command::Help), None);
+        assert!(
+            Denied.request(Permission::Microphone).is_ok()
+                && Denied.open_settings(Permission::Microphone).is_ok()
+        );
+        assert!(permissions::report(&Denied).contains("✘ Micrófono"));
+    }
 
     fn catalog() -> SttCatalog {
         let secrets = KeyringSecretStore::with_store(mock::Store::new().unwrap(), "cluer-cli-test");

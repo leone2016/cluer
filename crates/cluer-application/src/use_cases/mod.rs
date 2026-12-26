@@ -1,9 +1,13 @@
 pub mod ask;
 pub mod catalog;
 mod echo;
+pub mod history;
 pub mod live_transcript;
+pub mod modes;
+pub mod overlay;
 pub mod permissions;
 pub mod quick;
 pub mod session;
 pub mod settings;
+pub mod shortcuts;
 pub mod transcription;

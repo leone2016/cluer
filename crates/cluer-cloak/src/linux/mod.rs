@@ -3,7 +3,7 @@
 //!
 //! **Limitación importante:** en Linux no existe una API estándar para excluir una ventana
 //! de las capturas. En X11 cualquier cliente puede leer el framebuffer; en Wayland la captura
-//! pasa por xdg-desktop-portal + PipeWire y la decide el compositor.
+//! pasa por `xdg-desktop-portal` + `PipeWire` y la decide el compositor.
 
 mod wayland;
 mod x11;
@@ -50,5 +50,11 @@ impl WindowCloak for LinuxCloak {
     }
     fn disable_animations(&self, w: &WindowRef) -> Result<(), AdapterError> {
         self.pick(w).disable_animations(w)
+    }
+    fn move_by(&self, w: &WindowRef, delta: (f64, f64)) -> Result<(), AdapterError> {
+        self.pick(w).move_by(w, delta)
+    }
+    fn reassert_overlay(&self, w: &WindowRef) -> Result<Option<String>, AdapterError> {
+        self.pick(w).reassert_overlay(w)
     }
 }

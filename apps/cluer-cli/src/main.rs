@@ -31,12 +31,20 @@ async fn run(argv: &[String], out: &mut dyn Write) -> Result<(), String> {
     if command == Command::Help {
         return write!(out, "{}", args::USAGE).map_err(|e| e.to_string());
     }
+    let checker = cluer_permissions::platform_checker();
+    if command == Command::Permissions {
+        let report = cluer_application::use_cases::permissions::report(&*checker);
+        return write!(out, "{report}").map_err(|e| e.to_string());
+    }
+    if let Some(warning) = commands::preflight(&*checker, &command) {
+        writeln!(out, "{warning}").map_err(|e| e.to_string())?;
+    }
     let secrets: Arc<KeyringSecretStore> =
         Arc::new(KeyringSecretStore::platform().map_err(|e| e.to_string())?);
     let catalog = SttCatalog::new(cluer_stt::providers(), secrets.clone());
     let llm = LlmCatalog::new(cluer_llm::providers(), secrets);
     match command {
-        Command::Help => Ok(()),
+        Command::Help | Command::Permissions => Ok(()),
         Command::ListProviders(Family::Stt) => commands::list(&catalog, out),
         Command::ListProviders(Family::Llm) => commands::list(&llm, out),
         Command::SaveKey(family, id) => {
@@ -68,5 +76,8 @@ mod tests {
         super::run(&[], &mut out).await.unwrap();
         assert!(String::from_utf8(out).unwrap().contains("guardar-clave"));
         assert!(super::run(&["x".into()], &mut vec![]).await.is_err());
+        let mut out = vec![];
+        super::run(&["permisos".into()], &mut out).await.unwrap();
+        assert!(!out.is_empty());
     }
 }

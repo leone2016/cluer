@@ -177,4 +177,19 @@ mod tests {
         let (req, _) = uc.build_request(&mode, &Transcript::default(), Some("y en python?"), &h);
         assert_eq!(req.history.len(), MAX_HISTORY_MESSAGES);
     }
+
+    /// Las capturas de preguntas anteriores (o de una sesión reanudada) son solo para la
+    /// persona: el historial viaja como texto y la única imagen es la captura de ahora.
+    #[test]
+    fn old_captures_never_go_back_to_the_assistant() {
+        let h = vec![msg(ChatRole::User, "¿qué ves?"), msg(ChatRole::Assistant, "un gráfico")];
+        let uc = AskAssistant::new(Arc::new(FakeScreen(true)), Arc::new(EchoLlm));
+        let with_screen = Mode::builtins().remove(0);
+        let (req, _) = uc.build_request(&with_screen, &Transcript::default(), Some("¿y ahora?"), &h);
+        assert_eq!(req.images.len(), 1, "solo la captura nueva");
+        let never = Mode::builtins().into_iter().find(|m| m.screenshot == ScreenshotPolicy::Never).unwrap();
+        let (req, _) = uc.build_request(&never, &Transcript::default(), Some("¿y ahora?"), &h);
+        assert!(req.images.is_empty(), "sin captura nueva no va ninguna imagen");
+        assert_eq!(req.history.len(), 2);
+    }
 }

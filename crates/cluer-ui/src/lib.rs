@@ -5,12 +5,17 @@
 
 mod app;
 mod ask;
+mod captures_view;
 mod chat_view;
+mod history_view;
 mod icons;
 mod markdown;
+mod modes_view;
 mod native_handle;
 mod permissions_view;
+mod pointer_watch;
 mod settings_view;
+mod shortcuts_view;
 mod style;
 mod transcript_view;
 mod view;

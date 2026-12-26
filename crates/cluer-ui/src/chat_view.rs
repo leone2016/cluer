@@ -2,9 +2,14 @@
 //! (texto con formato y recuadros de código con números de línea y botón de copiar).
 
 use cluer_domain::ports::{ChatMessage, ChatRole};
-use relm4::gtk::{self, prelude::*};
+use relm4::{
+    ComponentSender,
+    gtk::{self, gdk, prelude::*},
+};
 
 use crate::{
+    app::AppModel,
+    captures_view,
     icons::{self, Icon},
     markdown::{self, Block},
 };
@@ -16,6 +21,28 @@ pub(crate) struct Turn {
     pub(crate) question: String,
     pub(crate) answer: String,
     pub(crate) with_screen: bool,
+    /// Captura que se mandó con esta pregunta (solo para mostrarla; no se reenvía).
+    pub(crate) capture: Option<gdk::Texture>,
+    /// Archivo donde se guardó, si se guardó (para enlazarla a la sesión).
+    pub(crate) capture_file: Option<String>,
+}
+
+impl Turn {
+    pub(crate) fn new(question: impl Into<String>, answer: impl Into<String>, with_screen: bool) -> Self {
+        Self { question: question.into(), answer: answer.into(), with_screen, ..Self::default() }
+    }
+}
+
+/// Pone la miniatura de la captura bajo la pregunta (en lugar de la etiqueta «Con captura»).
+pub(crate) fn add_capture(col: &gtk::Box, texture: &gdk::Texture, sender: &ComponentSender<AppModel>) {
+    let mut child = col.first_child();
+    while let Some(c) = child {
+        child = c.next_sibling();
+        if c.has_css_class("cluer-tag") {
+            col.remove(&c);
+        }
+    }
+    col.append(&captures_view::thumbnail(texture, sender));
 }
 
 /// Turnos ya respondidos, como historial para el modelo.
@@ -140,10 +167,7 @@ mod tests {
 
     #[test]
     fn history_skips_unanswered_turns() {
-        let chat = [
-            Turn { question: String::new(), answer: "di hola".into(), with_screen: true },
-            Turn { question: "y en python?".into(), answer: String::new(), with_screen: false },
-        ];
+        let chat = [Turn::new("", "di hola", true), Turn::new("y en python?", "", false)];
         let h = history(&chat);
         assert_eq!(h.len(), 2);
         assert_eq!(h[0], ChatMessage { role: ChatRole::User, text: DEFAULT_QUESTION.into() });

@@ -63,7 +63,13 @@ fn line_markup(line: &str) -> String {
     for bullet in ["- ", "* ", "+ "] {
         if let Some(rest) = trimmed.strip_prefix(bullet) {
             let indent = " ".repeat(line.len() - trimmed.len());
-            return format!("{indent}• {}", inline(rest));
+            // Casillas de tareas (las acciones del resumen de la sesión).
+            let (mark, rest) = match rest.get(..4) {
+                Some("[ ] ") => ("☐", rest.get(4..).unwrap_or_default()),
+                Some("[x] " | "[X] ") => ("☑", rest.get(4..).unwrap_or_default()),
+                _ => ("•", rest),
+            };
+            return format!("{indent}{mark} {}", inline(rest));
         }
     }
     inline(line)
@@ -166,6 +172,9 @@ mod tests {
         assert_eq!(line_markup("## Título"), "<b>Título</b>");
         assert_eq!(line_markup("  - uno"), "  • uno");
         assert_eq!(line_markup("#nohash"), "#nohash");
+        assert_eq!(line_markup("- [ ] Ana: enviar propuesta"), "☐ Ana: enviar propuesta");
+        assert_eq!(line_markup("  - [x] hecho"), "  ☑ hecho");
+        assert_eq!(line_markup("- [?] raro"), "• [?] raro");
         assert!(inline("usa `a<b>`").contains("<tt><span background=\"#ffffff1f\">a&lt;b&gt;</span></tt>"));
         assert_eq!(inline("*it* y _it_"), "<i>it</i> y <i>it</i>");
         assert_eq!(inline("snake_case_name"), "snake_case_name");

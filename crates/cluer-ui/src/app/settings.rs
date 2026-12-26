@@ -44,6 +44,8 @@ pub(crate) struct SettingsState {
     note: String,
     /// Sube cada vez que se abre la página: entonces se rellena el formulario.
     rev: u64,
+    /// Guardar las capturas en el historial.
+    pub(super) save_captures: bool,
 }
 
 impl SettingsState {
@@ -234,6 +236,16 @@ impl AppModel {
                 }
                 fs.rev += 1;
             }
+            SettingsMsg::SaveCaptures(on) => {
+                if on != self.settings.save_captures {
+                    self.settings.save_captures = on;
+                    self.saved_note(if on {
+                        "Las capturas se guardarán en el historial."
+                    } else {
+                        "Las capturas ya no se guardan (las que ya están se conservan)."
+                    });
+                }
+            }
             SettingsMsg::SaveLanguages(text) => {
                 let langs = parse_languages(&text);
                 if langs.is_empty() {
@@ -390,6 +402,8 @@ impl AppModel {
             stt: self.deps.stt_settings.clone(),
             stt_models: self.settings.stt.saved.clone(),
             mode: self.deps.modes.get(self.mode_idx).map(|m| m.id.0.clone()),
+            save_captures: self.settings.save_captures,
+            hotkeys: self.keys.overrides.clone(),
         };
         self.deps.config.save(&config)
     }
@@ -446,6 +460,7 @@ impl AppModel {
                 fw.provider.set_selected(u32::try_from(fs.form_idx).unwrap_or(0));
             }
             sw.languages.set_text(&format_languages(&self.deps.stt_settings.language_hints));
+            sw.save_captures.set_active(self.settings.save_captures);
             sw.location.set_label(&format!("Se guarda en {} (sin las claves).", self.deps.config.location()));
             sw.filled = st.rev;
         }

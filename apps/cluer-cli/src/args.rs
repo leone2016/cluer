@@ -18,15 +18,26 @@ pub(crate) enum Family {
 #[derive(Debug, PartialEq)]
 pub(crate) enum Command {
     Help,
+    /// Estado de los permisos del sistema y cómo darlos.
+    Permissions,
     ListProviders(Family),
     SaveKey(Family, String),
     DeleteKey(Family, String),
-    Test { settings: SttSettings, source: Source },
-    Ask { settings: LlmSettings, question: String, screenshot: bool },
+    Test {
+        settings: SttSettings,
+        source: Source,
+    },
+    Ask {
+        settings: LlmSettings,
+        question: String,
+        screenshot: bool,
+    },
 }
 
 pub(crate) const USAGE: &str = "\
-uso: cluer-cli <stt|llm> <comando>
+uso: cluer-cli <stt|llm> <comando>  ·  cluer-cli permisos
+
+  permisos                             estado de los permisos del sistema y cómo darlos
 
   Transcripción (stt) y asistente (llm):
   <stt|llm> proveedores                lista los proveedores y si tienen clave
@@ -57,6 +68,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, String> {
     let unknown = || format!("comando no reconocido: {}", args.join(" "));
     match rest.as_slice() {
         [] | ["ayuda" | "-h" | "--help" | "stt" | "llm"] => Ok(Command::Help),
+        ["permisos"] => Ok(Command::Permissions),
         ["stt", "probar", opts @ ..] => parse_test(opts),
         ["llm", "preguntar", opts @ ..] => parse_ask(opts),
         [fam, cmd, more @ ..] => {
@@ -124,6 +136,8 @@ mod tests {
     #[test]
     fn parses_commands() {
         assert_eq!(p(""), Ok(Command::Help));
+        assert_eq!(p("permisos"), Ok(Command::Permissions));
+        assert!(p("permisos x").is_err());
         assert_eq!(p("stt proveedores"), Ok(Command::ListProviders(Family::Stt)));
         assert_eq!(p("llm proveedores"), Ok(Command::ListProviders(Family::Llm)));
         assert_eq!(p("stt guardar-clave soniox"), Ok(Command::SaveKey(Family::Stt, "soniox".into())));

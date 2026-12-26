@@ -185,7 +185,9 @@ van a la etapa 6 (ajustes y atajos).
 
 ### Mejoras opcionales (sin etapa fija)
 - [ ] Bajar el primer token a < 1,5 s: captura más pequeña (1280 px / recorte de la ventana activa) o imagen solo cuando haga falta
-- [ ] "Ver captura": guardar la imagen enviada en cada turno y poder abrirla
+- [x] "Ver captura": guardar la imagen enviada en cada turno y poder abrirla (hecho en la etapa 6)
+- [ ] Búsqueda en internet: la API de DeepSeek no busca en la web. Opciones: modelos `:online` de OpenRouter
+      (lo más rápido), Google Search de Gemini (API nativa) o una herramienta propia (Brave/Tavily, otra clave)
 - [ ] Resaltado de sintaxis en los bloques de código
 - [ ] Anthropic (Claude) como proveedor con protocolo propio
 
@@ -195,13 +197,30 @@ Primer token medido: ~1,9 s con DeepSeek (el objetivo de < 1,5 s queda como mejo
 ---
 
 ## Etapa 6: Sesiones, persistencia, atajos globales, ajustes y permisos
-- [ ] `cluer-storage::sqlite` (`rusqlite`) en `dirs::data_dir()/cluer`
-- [ ] Resumen y acciones al terminar la sesión (llamada al LLM)
-- [ ] Historial de sesiones en la UI
+- [x] `cluer-storage::SqliteSessionStore` (`rusqlite` con SQLite embebido) en `dirs::data_dir()/cluer/sessions.db`:
+      transcripción, preguntas/respuestas y resumen; esquema versionado (`user_version`). Al detener una sesión
+      con conversación se guarda sola
+- [x] Resumen y acciones al terminar la sesión (llamada al LLM): se escribe en el chat (📝) y se guarda con la
+      sesión; si la sesión es muy larga se manda el final (60 000 caracteres)
+- [x] Historial de sesiones en la UI (▦ → Historial…): lista con fecha, duración, modo y vista previa; detalle
+      con resumen, preguntas y transcripción; borrar con confirmación. En el detalle, segunda barra propia (← Atrás · Resumen · Transcripción ·
+      Preguntas · Reanudar · Borrar): solo se dibuja la pestaña elegida. **Reanudar** carga el chat, vuelve a
+      escuchar y al detener suma lo nuevo a la misma sesión y rehace el resumen. Falta probarlo en el Mac
 - [x] Atajos globales: puerto `GlobalHotkeys` + crate `cluer-hotkeys` con `global-hotkey` (🍎 / 🪟 / 🐧X)
   - [x] Alternar click-through con ⌘⇧Espacio / Ctrl+Shift+Espacio (botón en el menú; sin atajo, se apaga solo a los 10 s)
-  - [ ] 🐧 Wayland vía portal `GlobalShortcuts`
-  - [ ] Mostrar/ocultar overlay · Preguntar (viene de la etapa 5) · Mover ventana · Iniciar/detener sesión
+  - [x] 🐧 Wayland vía portal `GlobalShortcuts` (`cluer-hotkeys/src/wayland.rs`, crate `ashpd`): hilo propio con
+        runtime de tokio; las teclas se traducen al formato XDG (`CTRL+SHIFT+backslash`, `portal_keys.rs`, con tests)
+        y el escritorio decide (diálogo la primera vez). Mientras se edita un atajo no se rehace la sesión, solo se
+        ignoran las pulsaciones. Con `GDK_BACKEND=x11` se usa `global-hotkey` (X11).
+        ⚠️ **PROBAR EN 🐧 WAYLAND** (GNOME 48+ / KDE): solo compilado desde el Mac (`cargo clippy --target aarch64-unknown-linux-gnu`)
+  - [x] Al estilo de Cluely: mostrar/ocultar ⌘\ · Preguntar ⌘↵ · Iniciar/detener sesión ⌘⇧\ · mover la ventana
+        ⌘ + flechas (40 pt, sin salir de la pantalla; 🍎 `setFrameOrigin`, 🪟 `SetWindowPos`, 🐧X `ConfigureWindow`).
+        En Windows/Linux, Ctrl. Cada atajo se registra por separado: si otra app usa uno, los demás siguen y se avisa.
+        Los tooltips muestran el atajo. Falta probarlo en el Mac (🪟/🐧 solo compilados con `cargo check`)
+  - [x] Atajos configurables (▦ → Atajos de teclado…): una fila por acción con sus teclas; clic = «Pulsa las
+        teclas…», Esc cancela, Borrar lo quita, flecha circular = volver al de fábrica. Avisa si choca con otra
+        acción o si otra app ya lo usa. Se guardan solo los cambiados en `config.toml` (`[shortcuts]`).
+        Nuevas acciones: chat nuevo ⌘E, ajustes ⌘, y subir/bajar en la respuesta ⇧⌘↑/↓. Falta probarlo en el Mac
 
 ### Ajustes y permisos (primer arranque)
 Contexto: macOS pregunta cada permiso **una sola vez**; si no se responde o se rechaza, no vuelve a
@@ -214,12 +233,17 @@ desarrollo, la terminal; empaquetado, `Cluer.app`).
     `CGRequestScreenCaptureAccess`), audio del sistema sin consulta pública (se pide al abrir el tap).
     Accesibilidad no hace falta: los atajos usan `RegisterEventHotKey`
   - 🪟 Micrófono leído del registro (`ConsentStore\microphone`), sin probar en Windows · 🐧 nada que pedir
-- [ ] Página "Permisos" (▦ → Permisos…, y sola al arrancar si falta alguno): estado, "Pedir" y
-      "Abrir Ajustes"; se relee al volver a la ventana. Falta probarla en el Mac
+- [x] Página "Permisos" (▦ → Permisos…, y sola al arrancar si falta alguno): estado, "Pedir" y
+      "Abrir Ajustes"; se relee al volver a la ventana. Probada en el Mac (2026-12-23)
 - [x] Volver a comprobar los permisos al iniciar una sesión o al pulsar "Preguntar", con un aviso claro si falta alguno
 - [x] Página "Ajustes" (▦ → Ajustes…): proveedor y modelo del asistente, proveedor e idiomas de la
       transcripción, API keys (guardar/borrar en el llavero, sin mostrarlas)
-- [ ] Editor de modos: nombre, prompt, documentos de contexto, captura y sugerencia automática (viene de la etapa 5)
+- [x] Editor de modos (▦ → Editar modos…): nombre, instrucciones, documentos de contexto (texto pegado, máx.
+      60 000 caracteres cada uno), captura (nunca / al preguntar / siempre) y sugerencia automática. Se guardan en
+      `dirs::config_dir()/cluer/modes.toml` (`TomlModeStore`); los de fábrica se pueden editar y restablecer, los
+      propios borrar (con confirmación). Falta probarlo en el Mac
+  - [x] Cargar documentos de contexto desde archivo: «Cargar archivo…» abre el selector del sistema; .txt/.md en
+        UTF-8, nombre = el del archivo (`modes::doc_from_file`, con tests). PDF/DOCX más adelante. Falta probarlo en el Mac
 - [x] Cambiar proveedor y modelo del asistente **en tiempo de ejecución** desde Ajustes: la siguiente
       pregunta ya usa el nuevo; la transcripción cambia en la próxima sesión
 - [x] Configuración (no secretos) en `dirs::config_dir()/cluer/config.toml` con puerto `ConfigStore` y
@@ -228,11 +252,45 @@ desarrollo, la terminal; empaquetado, `Cluer.app`).
       «+ Añadir modelo» con API key y **modelos buscados en la web** (DeepSeek/OpenRouter `/models`, Gemini API
       propia, Soniox solo tiempo real), elegir el predeterminado y **saldo/consumo** (DeepSeek saldo, OpenRouter
       gasto y límite de la clave, Soniox gastado este mes; Gemini no lo publica). Falta probarlo en el Mac.
-- [ ] La CLI avisa si falta un permiso y cómo darlo (ya avisa de la captura de pantalla)
+- [x] La CLI avisa si falta un permiso y cómo darlo: `cluer-cli permisos` (estado, por qué y dónde darlo) y aviso previo en `stt probar` (micrófono) y `llm preguntar` (pantalla)
+
+- [x] Capturas en el historial: la captura que se manda al preguntar se guarda en WebP (calidad 80) en
+      `dirs::data_dir()/cluer/captures/<sesión>/`; la base solo guarda el nombre (esquema v2). Miniatura bajo
+      la pregunta en el chat y en Historial → Preguntas; doble clic = visor grande. Nunca se reenvían al
+      asistente (test en `ask.rs`). Al reanudar vuelven al chat. Interruptor en Ajustes; al borrar la sesión
+      se borra su carpeta. Falta probarlo en el Mac
+- [x] El overlay no se maximiza con doble clic (antes tapaba la pantalla y se comía los clics)
+- [x] 🍎 La parte transparente de la ventana deja pasar los clics: se mira el puntero cada 60 ms y fuera de la
+      tarjeta se activa `ignoresMouseEvents` (regla en `cluer-application::overlay`).
+  - [x] 🪟 Igual con `GetCursorPos` + `ScreenToClient`, dividido por la escala (`GetDpiForWindow` / 96). El
+        click-through ya no quita `WS_EX_LAYERED` (una ventana layered sin atributos no se dibuja): se pone una vez
+        con opacidad 255 y solo se cambia `WS_EX_TRANSPARENT`.
+        ⚠️ **PROBAR EN 🪟**: que la ventana se siga viendo y que la escala coincida al 125 % / 150 %
+  - [x] 🐧 X11 y Wayland: sin mirar el puntero, la región de entrada de la superficie GDK es la tarjeta
+        (`InputShape` en `overlay.rs`, con tests); click-through a mano = región vacía. También en Wayland.
+        ⚠️ **PROBAR EN 🐧 X11 y WAYLAND**
 
 ### Overlay: plegar y desplegar
-- [ ] Con el chat plegado (botón ←), poder desplegarlo sin preguntar: el ← pasa a ↓ "Desplegar"
-- [ ] Desplegar el chat al hacer clic en el campo de texto
+- [x] Con el chat plegado (botón ←), poder desplegarlo sin preguntar: el ← pasa a ↓ "Desplegar" (regla en `overlay::panel_state`)
+- [x] Desplegar el chat al hacer clic en el campo de texto
+
+### Al final de la etapa
+- [x] 🍎 Cluer ya no desaparece cuando otra app pasa a pantalla completa (probado en macOS 27, 2026-12-26).
+      En macOS 26+ solo los paneles no activantes entran en el Space de pantalla completa de otra app. La
+      ventana de GTK está envuelta por KVO (no se puede cambiar su clase a `NSPanel`), así que se añade
+      `_isNonactivatingPanel` a `GdkMacosWindow` respondiendo sí solo para el overlay, más
+      `_setPreventsActivation:` y `_setWindowTag` (`cluer-cloak/src/macos/panel.rs`). Accesorio desde el
+      arranque y un vigilante cada 500 ms que reaplica nivel/Spaces y lo anota. `CLUER_NO_PANEL=1` lo desactiva.
+  - [x] 🪟 El vigilante vuelve a poner `HWND_TOPMOST` si se perdió, y si la ventana de primer plano tapa su monitor
+        entero (pantalla completa sin bordes) sube el overlay sin quitarle el foco (`Area::covers`).
+        Los juegos en pantalla completa **exclusiva** no dejan ver ninguna ventana encima.
+        ⚠️ **PROBAR EN 🪟**
+  - [x] 🐧 X11: vuelve a pedir `_NET_WM_STATE_ABOVE` si se perdió y, si la ventana activa tiene
+        `_NET_WM_STATE_FULLSCREEN`, reordena el overlay encima. Depende del gestor de ventanas.
+        ⚠️ **PROBAR EN 🐧 X11**
+  - [ ] ⏳ **PENDIENTE (hacer cuando se pruebe en 🐧 Linux):** en Wayland Cluer no puede ponerse por encima de las
+        demás ventanas, porque Wayland no lo permite a las apps normales. La salida sería `gtk4-layer-shell`
+        (protocolo `wlr-layer-shell`: KDE Plasma, Sway, Hyprland…), que **no funciona en GNOME**
 
 **Aceptación:** se puede usar toda la app sin ratón, las sesiones sobreviven a un reinicio y en el
 primer arranque la app pide (o explica cómo dar) todos los permisos que necesita.

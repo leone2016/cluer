@@ -3,11 +3,18 @@
 
 use cluer_application::{QuickAction, use_cases::permissions::PermissionRow};
 
-use crate::settings_view::{self, SettingsWidgets};
+use crate::{
+    captures_view,
+    history_view::HistoryMsg,
+    modes_view::ModesMsg,
+    settings_view::{self, SettingsWidgets},
+    shortcuts_view::{self, ShortcutsMsg},
+};
 use relm4::{
     ComponentSender,
     gtk::{self, prelude::*},
 };
+use std::{cell::Cell, rc::Rc};
 
 use crate::{
     app::{AppModel, AppMsg},
@@ -22,7 +29,7 @@ const BAR_WIDTH: i32 = 720;
 pub(crate) const WINDOW_WIDTH: i32 = BAR_WIDTH + 60;
 pub(crate) const WINDOW_HEIGHT: i32 = 640;
 /// Alto máximo de la zona del chat antes de hacer scroll.
-const CONTENT_MAX_HEIGHT: i32 = 360;
+pub(crate) const CONTENT_MAX_HEIGHT: i32 = 360;
 /// Tamaño de los íconos en puntos.
 pub(crate) const ICON: i32 = 20;
 
@@ -30,7 +37,6 @@ pub(crate) const ICON: i32 = 20;
 pub struct AppWidgets {
     pub(crate) frame: gtk::Box,
     pub(crate) back_btn: gtk::Button,
-    pub(crate) ask_btn: gtk::Button,
     pub(crate) send_btn: gtk::Button,
     pub(crate) screen_btn: gtk::Button,
     pub(crate) cloak_btn: gtk::Button,
@@ -48,11 +54,25 @@ pub struct AppWidgets {
     /// Filas de permisos ya dibujadas.
     pub(crate) perm_drawn: Vec<PermissionRow>,
     pub(crate) settings: SettingsWidgets,
+    pub(crate) history_bar: gtk::Box,
+    /// Visor de capturas en grande.
+    pub(crate) image_pic: gtk::Picture,
+    pub(crate) history_box: gtk::Box,
+    pub(crate) history_drawn: u64,
+    pub(crate) shortcuts_box: gtk::Box,
+    pub(crate) modes_box: gtk::Box,
+    pub(crate) modes_drawn: u64,
+    pub(crate) modes_menu_drawn: u64,
+    pub(crate) shortcuts_drawn: u64,
+    /// Ayudas con atajo ya puestas (revisión de atajos, sesión en marcha).
+    pub(crate) tips_drawn: Option<(u64, bool)>,
     pub(crate) levels: gtk::Label,
     pub(crate) stack: gtk::Stack,
     pub(crate) chat_box: gtk::Box,
     pub(crate) chat_scroll: gtk::ScrolledWindow,
-    pub(crate) transcript: gtk::Label,
+    pub(crate) transcript_box: gtk::Box,
+    /// Líneas ya dibujadas como burbujas.
+    pub(crate) transcript_drawn: Vec<cluer_application::TranscriptLine>,
     pub(crate) transcript_scroll: gtk::ScrolledWindow,
     pub(crate) notice: gtk::Label,
     pub(crate) status: gtk::Label,
@@ -69,6 +89,9 @@ pub(crate) struct ChatDrawn {
     pub(crate) answer_len: usize,
     pub(crate) thinking: bool,
     pub(crate) last_answer: Option<gtk::Box>,
+    /// Columna de la última pregunta (la miniatura de su captura llega después).
+    pub(crate) last_question: Option<gtk::Box>,
+    pub(crate) capture_shown: bool,
 }
 
 /// Estado visual ya aplicado a los botones con ícono variable.
@@ -78,6 +101,7 @@ pub(crate) struct Drawn {
     pub(crate) running: Option<bool>,
     pub(crate) with_screen: Option<bool>,
     pub(crate) transcript: Option<bool>,
+    pub(crate) fold: Option<cluer_application::use_cases::overlay::FoldButton>,
 }
 
 fn icon_button(icon: Icon, tooltip: &str) -> gtk::Button {
@@ -88,19 +112,6 @@ fn icon_button(icon: Icon, tooltip: &str) -> gtk::Button {
 
 fn key(text: &str) -> gtk::Label {
     gtk::Label::builder().label(text).css_classes(["cluer-key"]).build()
-}
-
-/// Botón "Preguntar ⌘ ↵" (equivale al "Update" de la referencia).
-fn ask_button() -> gtk::Button {
-    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.append(&gtk::Label::new(Some("Preguntar")));
-    content.append(&key(if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" }));
-    content.append(&key("↵"));
-    gtk::Button::builder()
-        .child(&content)
-        .css_classes(["cluer-pill"])
-        .tooltip_text("¿Qué digo ahora? Usa la pantalla y la conversación")
-        .build()
 }
 
 /// Contenido del botón de vista: "Transcripción ↓" o "Respuesta ↑".
@@ -120,6 +131,19 @@ pub(crate) fn set_view_button(b: &gtk::Button, showing_transcript: bool) {
 }
 
 fn modes_menu(names: &[String], selected: usize, sender: &ComponentSender<AppModel>) -> gtk::MenuButton {
+    let b = gtk::MenuButton::builder().css_classes(["cluer-icon"]).build();
+    b.set_child(Some(&icons::image(Icon::Grid, ICON)));
+    fill_grid_menu(&b, names, selected, sender);
+    b
+}
+
+/// Contenido del menú ▦ (se rehace cuando cambia la lista de modos).
+pub(crate) fn fill_grid_menu(
+    button: &gtk::MenuButton,
+    names: &[String],
+    selected: usize,
+    sender: &ComponentSender<AppModel>,
+) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
     let popover = gtk::Popover::builder().child(&list).css_classes(["cluer-menu"]).build();
     list.append(
@@ -163,6 +187,13 @@ fn modes_menu(names: &[String], selected: usize, sender: &ComponentSender<AppMod
         });
         list.append(&check);
     }
+    let edit = gtk::Button::builder().label("Editar modos…").css_classes(["cluer-menu-item"]).build();
+    let (s, p) = (sender.clone(), popover.clone());
+    edit.connect_clicked(move |_| {
+        p.popdown();
+        s.input(AppMsg::Modes(ModesMsg::Show));
+    });
+    list.append(&edit);
     list.append(
         &gtk::Label::builder()
             .label("AJUSTES")
@@ -184,9 +215,21 @@ fn modes_menu(names: &[String], selected: usize, sender: &ComponentSender<AppMod
         s.input(AppMsg::ShowSettings);
     });
     list.append(&settings);
-    let b = gtk::MenuButton::builder().popover(&popover).css_classes(["cluer-icon"]).build();
-    b.set_child(Some(&icons::image(Icon::Grid, ICON)));
-    b
+    let history = gtk::Button::builder().label("Historial…").css_classes(["cluer-menu-item"]).build();
+    let (s, p) = (sender.clone(), popover.clone());
+    history.connect_clicked(move |_| {
+        p.popdown();
+        s.input(AppMsg::History(HistoryMsg::Show));
+    });
+    list.append(&history);
+    let keys = gtk::Button::builder().label("Atajos de teclado…").css_classes(["cluer-menu-item"]).build();
+    let (s, p) = (sender.clone(), popover.clone());
+    keys.connect_clicked(move |_| {
+        p.popdown();
+        s.input(AppMsg::Shortcuts(ShortcutsMsg::Show));
+    });
+    list.append(&keys);
+    button.set_popover(Some(&popover));
 }
 
 fn on_click(b: &gtk::Button, sender: &ComponentSender<AppModel>, msg: fn() -> AppMsg) {
@@ -234,7 +277,6 @@ fn new_chat_button() -> gtk::Button {
 struct Bottom {
     row: gtk::Box,
     logo_btn: gtk::Button,
-    ask_btn: gtk::Button,
     screen_btn: gtk::Button,
     cloak_btn: gtk::Button,
     pass_btn: gtk::Button,
@@ -244,10 +286,9 @@ struct Bottom {
     new_chat_btn: gtk::Button,
 }
 
-/// Menú inferior: logo, Preguntar | íconos | Transcripción, Nuevo chat.
+/// Menú inferior: logo | íconos | Transcripción, Nuevo chat.
 fn bottom_row(mode_names: &[String], mode: usize, sender: &ComponentSender<AppModel>) -> Bottom {
     let logo_btn = icon_button(Icon::Logo, "Cluer");
-    let ask_btn = ask_button();
     let screen_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
     let cloak_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
     let pass_btn = icon_button(Icon::Pointer, "Click-through");
@@ -258,7 +299,6 @@ fn bottom_row(mode_names: &[String], mode: usize, sender: &ComponentSender<AppMo
 
     let left = gtk::Box::builder().spacing(12).hexpand(true).build();
     left.append(&logo_btn);
-    left.append(&ask_btn);
     let center = gtk::Box::builder().spacing(6).build();
     center.append(&screen_btn);
     center.append(&cloak_btn);
@@ -274,18 +314,7 @@ fn bottom_row(mode_names: &[String], mode: usize, sender: &ComponentSender<AppMo
     row.append(&left);
     row.append(&center);
     row.append(&right);
-    Bottom {
-        row,
-        logo_btn,
-        ask_btn,
-        screen_btn,
-        cloak_btn,
-        pass_btn,
-        modes_btn,
-        session_btn,
-        view_btn,
-        new_chat_btn,
-    }
+    Bottom { row, logo_btn, screen_btn, cloak_btn, pass_btn, modes_btn, session_btn, view_btn, new_chat_btn }
 }
 
 /// Crea todo el árbol de widgets, lo pone en la ventana y conecta las señales.
@@ -293,6 +322,7 @@ pub(crate) fn build(
     window: &gtk::Window,
     mode_names: &[String],
     mode: usize,
+    capturing: &Rc<Cell<bool>>,
     sender: &ComponentSender<AppModel>,
 ) -> AppWidgets {
     // Arriba: plegar, campo de pregunta y enviar.
@@ -318,9 +348,8 @@ pub(crate) fn build(
 
     let chat_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).build();
     let chat_scroll = scroller(&chat_box);
-    let transcript = panel_label(&["cluer-transcript"]);
-    transcript.set_use_markup(true);
-    let transcript_scroll = scroller(&transcript);
+    let transcript_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    let transcript_scroll = scroller(&transcript_box);
     let stack = gtk::Stack::builder()
         .transition_type(gtk::StackTransitionType::Crossfade)
         .transition_duration(120)
@@ -334,6 +363,19 @@ pub(crate) fn build(
     let settings_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
     let settings = settings_view::build(&settings_box, sender);
     stack.add_named(&scroller(&settings_box), Some("settings"));
+    // Historial: segunda barra fija (solo en el detalle) + contenido con su propio scroll.
+    let history_bar = gtk::Box::builder().spacing(6).css_classes(["cluer-subbar"]).visible(false).build();
+    let history_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
+    let history_page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).build();
+    history_page.append(&history_bar);
+    history_page.append(&scroller(&history_box));
+    stack.add_named(&history_page, Some("history"));
+    let shortcuts_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
+    stack.add_named(&scroller(&shortcuts_box), Some("shortcuts"));
+    let modes_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    stack.add_named(&scroller(&modes_box), Some("modes"));
+    let (image_page, image_pic) = captures_view::viewer(sender);
+    stack.add_named(&image_page, Some("image"));
 
     let notice = panel_label(&["cluer-notice"]);
     let status = gtk::Label::builder()
@@ -369,6 +411,7 @@ pub(crate) fn build(
     // Arrastrar desde cualquier zona libre de la tarjeta mueve la ventana.
     let handle = gtk::WindowHandle::builder().child(&frame).valign(gtk::Align::Start).build();
     window.set_child(Some(&handle));
+    keep_overlay_size(window);
 
     // Señales → mensajes.
     let submit = {
@@ -387,20 +430,27 @@ pub(crate) fn build(
         let e = entry.clone();
         send_btn.connect_clicked(move |_| submit(&e));
     }
-    on_click(&back_btn, sender, || AppMsg::ClosePanel);
-    on_click(&bottom.ask_btn, sender, || AppMsg::Ask(None));
+    on_click(&back_btn, sender, || AppMsg::TogglePanel);
+    {
+        // Clic en el campo de texto: despliega el panel si estaba plegado.
+        let click = gtk::GestureClick::new();
+        click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let s = sender.clone();
+        click.connect_pressed(move |_, _, _, _| s.input(AppMsg::OpenPanel));
+        entry.add_controller(click);
+    }
     on_click(&bottom.screen_btn, sender, || AppMsg::ToggleScreen);
     on_click(&bottom.cloak_btn, sender, || AppMsg::ToggleVisibility);
     on_click(&bottom.pass_btn, sender, || AppMsg::ToggleClickThrough);
     on_click(&bottom.session_btn, sender, || AppMsg::ToggleSession);
     on_click(&bottom.view_btn, sender, || AppMsg::ToggleView);
     on_click(&bottom.new_chat_btn, sender, || AppMsg::NewChat);
-    add_shortcuts(window, sender);
+    add_shortcuts(window, capturing, sender);
+    shortcuts_view::install_capture(window, capturing.clone(), sender);
 
     AppWidgets {
         frame,
         back_btn,
-        ask_btn: bottom.ask_btn,
         send_btn,
         screen_btn: bottom.screen_btn,
         cloak_btn: bottom.cloak_btn,
@@ -416,11 +466,27 @@ pub(crate) fn build(
         perm_box,
         perm_drawn: vec![],
         settings,
+        history_bar,
+        image_pic,
+        history_box,
+        history_drawn: u64::MAX,
+        shortcuts_box,
+        modes_box,
+        modes_drawn: 0,
+        modes_menu_drawn: 0,
+        shortcuts_drawn: 0,
+        tips_drawn: None,
         levels,
         stack,
         chat_box,
         chat_scroll,
-        transcript,
+        transcript_box,
+        // Distinto de cualquier estado real: el primer dibujo siempre ocurre.
+        transcript_drawn: vec![cluer_application::TranscriptLine {
+            speaker: cluer_domain::model::AudioChannel::Me,
+            text: String::new(),
+            partial: true,
+        }],
         transcript_scroll,
         notice,
         status,
@@ -434,7 +500,8 @@ type Shortcut = (&'static str, fn() -> AppMsg);
 
 /// Atajos dentro de la ventana: ⌘↵ / Ctrl+↵ = "Preguntar", ⌘R / Ctrl+R = "Nuevo chat".
 /// Los atajos globales (con la app en segundo plano) llegan en la etapa 6.
-fn add_shortcuts(window: &gtk::Window, sender: &ComponentSender<AppModel>) {
+/// Mientras se cambia un atajo global (`capturing`), estos no se disparan.
+fn add_shortcuts(window: &gtk::Window, capturing: &Rc<Cell<bool>>, sender: &ComponentSender<AppModel>) {
     let controller = gtk::ShortcutController::new();
     controller.set_scope(gtk::ShortcutScope::Global);
     // En captura, para que el campo de texto no se quede con las teclas.
@@ -442,8 +509,11 @@ fn add_shortcuts(window: &gtk::Window, sender: &ComponentSender<AppModel>) {
     let shortcuts: [Shortcut; 2] =
         [("<Meta>Return|<Control>Return", || AppMsg::Ask(None)), ("<Meta>r|<Control>r", || AppMsg::NewChat)];
     for (keys, msg) in shortcuts {
-        let s = sender.clone();
+        let (s, capturing) = (sender.clone(), capturing.clone());
         let action = gtk::CallbackAction::new(move |_, _| {
+            if capturing.get() {
+                return gtk::glib::Propagation::Proceed;
+            }
             s.input(msg());
             gtk::glib::Propagation::Stop
         });
@@ -461,4 +531,25 @@ pub(crate) fn set_class(w: &impl IsA<gtk::Widget>, class: &str, on: bool) {
     } else {
         w.remove_css_class(class);
     }
+}
+
+/// El overlay nunca se maximiza ni pasa a pantalla completa. Un `WindowHandle` actúa como
+/// barra de título: un doble clic maximizaba la ventana transparente, que se dibujaba
+/// cortada y tapaba toda la pantalla (se comía los clics de las demás apps).
+fn keep_overlay_size(window: &gtk::Window) {
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_titlebar_double_click(Some("none"));
+        settings.set_gtk_titlebar_middle_click(Some("none"));
+    }
+    // Por si llega por otra vía (atajo del sistema, menú Ventana de macOS…).
+    window.connect_maximized_notify(|w| {
+        if w.is_maximized() {
+            w.unmaximize();
+        }
+    });
+    window.connect_fullscreened_notify(|w| {
+        if w.is_fullscreen() {
+            w.unfullscreen();
+        }
+    });
 }
