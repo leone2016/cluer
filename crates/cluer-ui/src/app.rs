@@ -542,17 +542,7 @@ impl AppModel {
         w.new_chat_btn.set_sensitive(!self.answering);
         w.send_btn.set_sensitive(!self.answering);
         w.logo_btn.set_tooltip_text(Some(&self.cloak_status));
-        set_class(&w.pass_btn, "active", self.click_through);
         set_class(&w.frame, "passthrough", self.click_through);
-        w.pass_btn.set_tooltip_text(Some(&match self.shortcut(HotkeyAction::ToggleClickThrough) {
-            Some(keys) => {
-                format!("Click-through: los clics atraviesan Cluer. Actívalo y desactívalo con {keys}")
-            }
-            None => format!(
-                "Click-through durante {} s (no hay atajo global en este sistema)",
-                CLICK_THROUGH_FALLBACK.as_secs()
-            ),
-        }));
         w.modes_btn.set_tooltip_text(Some(&format!("Modo: {}", self.mode_name())));
     }
 

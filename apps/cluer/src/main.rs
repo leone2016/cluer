@@ -9,8 +9,20 @@ use cluer_secrets::KeyringSecretStore;
 use cluer_storage::{FileCaptureStore, InMemoryStore, SqliteSessionStore, TomlConfigStore, TomlModeStore};
 use cluer_ui::AppDeps;
 
+#[cfg(target_os = "macos")]
+mod bundle;
+
 fn main() -> std::process::ExitCode {
+    // Lo primero, antes de crear hilos: dentro de Cluer.app, GTK usa los recursos del bundle.
+    #[cfg(target_os = "macos")]
+    let bundled = bundle::prepare();
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
+    #[cfg(target_os = "macos")]
+    match bundled {
+        Some(Ok(res)) => tracing::info!(recursos = %res.display(), "arrancando desde Cluer.app"),
+        Some(Err(e)) => tracing::error!(error = %e, "Cluer.app incompleta: los iconos pueden no verse"),
+        None => {}
+    }
 
     // Sin icono en el Dock desde el principio, antes de que exista la ventana: en macOS solo las
     // apps "accesorio" pueden mostrarse sobre otra app a pantalla completa, y se decide al mostrarla.

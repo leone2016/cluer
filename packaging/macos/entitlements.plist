@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Micrófono con hardened runtime. -->
+    <key>com.apple.security.device.audio-input</key><true/>
+    <!-- GTK va dentro del bundle con firma local (ad-hoc): sin equipo de Apple, la validación de
+         librerías del hardened runtime las rechazaría. Con Developer ID se puede quitar. -->
+    <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict>
+</plist>

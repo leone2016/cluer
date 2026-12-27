@@ -10,11 +10,13 @@
 //! | `coverage`  | Tests con cobertura ≥ [`limits::MIN_COVERAGE`] % de líneas |
 //! | `ci`        | Todo lo anterior en orden (lo que corre en CI y en `pre-push`) |
 //! | `quick`     | fmt + lint + size + arch (lo que corre en `pre-commit`) |
-//! | `package`   | `ci` y, si pasa, build `--release` de la app |
+//! | `package`   | `ci` y, si pasa, build `--release` y bundle (🍎 `target/dist/Cluer.app` + `.dmg`) |
 //! | `hooks`     | Instala los git hooks de `.githooks/` |
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 mod arch;
+#[cfg(target_os = "macos")]
+mod bundle_macos;
 mod limits;
 mod run;
 mod size;

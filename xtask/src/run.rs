@@ -58,8 +58,14 @@ pub(crate) fn coverage() -> Result<(), String> {
 }
 
 pub(crate) fn package() -> Result<(), String> {
-    // Etapa 7 añadirá el bundle por plataforma (.app/.dmg, .msi, flatpak/AppImage).
-    cargo(&["build", "--release", "--package", "cluer"])
+    cargo(&["build", "--release", "--package", "cluer"])?;
+    // Bundle por plataforma: 🍎 .app/.dmg. 🪟 .msi y 🐧 Flatpak/AppImage, pendientes.
+    #[cfg(target_os = "macos")]
+    {
+        let root = std::env::current_dir().map_err(|e| e.to_string())?;
+        crate::bundle_macos::bundle(&root)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn install_hooks() -> Result<(), String> {

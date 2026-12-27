@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a5a62"/>
+      <stop offset="1" stop-color="#2c2c31"/>
+    </linearGradient>
+  </defs>
+  <!-- Cuadrado redondeado de macOS (824 px dentro del lienzo de 1024, como pide Apple). -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g transform="translate(512 512) scale(26) translate(-12 -12)" fill="none" stroke="#f2f2f5"
+     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M15.5 8.5a5 5 0 1 0 0 7"/>
+    <circle cx="12" cy="12" r="1.2" fill="#f2f2f5"/>
+  </g>
+</svg>

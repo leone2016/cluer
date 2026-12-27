@@ -40,7 +40,6 @@ pub struct AppWidgets {
     pub(crate) send_btn: gtk::Button,
     pub(crate) screen_btn: gtk::Button,
     pub(crate) cloak_btn: gtk::Button,
-    pub(crate) pass_btn: gtk::Button,
     pub(crate) logo_btn: gtk::Button,
     pub(crate) modes_btn: gtk::MenuButton,
     pub(crate) session_btn: gtk::Button,
@@ -279,7 +278,6 @@ struct Bottom {
     logo_btn: gtk::Button,
     screen_btn: gtk::Button,
     cloak_btn: gtk::Button,
-    pass_btn: gtk::Button,
     modes_btn: gtk::MenuButton,
     session_btn: gtk::Button,
     view_btn: gtk::Button,
@@ -291,7 +289,6 @@ fn bottom_row(mode_names: &[String], mode: usize, sender: &ComponentSender<AppMo
     let logo_btn = icon_button(Icon::Logo, "Cluer");
     let screen_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
     let cloak_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
-    let pass_btn = icon_button(Icon::Pointer, "Click-through");
     let modes_btn = modes_menu(mode_names, mode, sender);
     let session_btn = gtk::Button::builder().css_classes(["cluer-icon"]).build();
     let view_btn = gtk::Button::builder().css_classes(["cluer-view"]).build();
@@ -302,7 +299,6 @@ fn bottom_row(mode_names: &[String], mode: usize, sender: &ComponentSender<AppMo
     let center = gtk::Box::builder().spacing(6).build();
     center.append(&screen_btn);
     center.append(&cloak_btn);
-    center.append(&pass_btn);
     center.append(&modes_btn);
     center.append(&gtk::Separator::builder().css_classes(["cluer-sep"]).build());
     center.append(&session_btn);
@@ -314,7 +310,7 @@ fn bottom_row(mode_names: &[String], mode: usize, sender: &ComponentSender<AppMo
     row.append(&left);
     row.append(&center);
     row.append(&right);
-    Bottom { row, logo_btn, screen_btn, cloak_btn, pass_btn, modes_btn, session_btn, view_btn, new_chat_btn }
+    Bottom { row, logo_btn, screen_btn, cloak_btn, modes_btn, session_btn, view_btn, new_chat_btn }
 }
 
 /// Crea todo el árbol de widgets, lo pone en la ventana y conecta las señales.
@@ -441,7 +437,6 @@ pub(crate) fn build(
     }
     on_click(&bottom.screen_btn, sender, || AppMsg::ToggleScreen);
     on_click(&bottom.cloak_btn, sender, || AppMsg::ToggleVisibility);
-    on_click(&bottom.pass_btn, sender, || AppMsg::ToggleClickThrough);
     on_click(&bottom.session_btn, sender, || AppMsg::ToggleSession);
     on_click(&bottom.view_btn, sender, || AppMsg::ToggleView);
     on_click(&bottom.new_chat_btn, sender, || AppMsg::NewChat);
@@ -454,7 +449,6 @@ pub(crate) fn build(
         send_btn,
         screen_btn: bottom.screen_btn,
         cloak_btn: bottom.cloak_btn,
-        pass_btn: bottom.pass_btn,
         logo_btn: bottom.logo_btn,
         modes_btn: bottom.modes_btn,
         session_btn: bottom.session_btn,

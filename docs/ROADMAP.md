@@ -207,7 +207,7 @@ Primer token medido: ~1,9 s con DeepSeek (el objetivo de < 1,5 s queda como mejo
       Preguntas · Reanudar · Borrar): solo se dibuja la pestaña elegida. **Reanudar** carga el chat, vuelve a
       escuchar y al detener suma lo nuevo a la misma sesión y rehace el resumen. Falta probarlo en el Mac
 - [x] Atajos globales: puerto `GlobalHotkeys` + crate `cluer-hotkeys` con `global-hotkey` (🍎 / 🪟 / 🐧X)
-  - [x] Alternar click-through con ⌘⇧Espacio / Ctrl+Shift+Espacio (botón en el menú; sin atajo, se apaga solo a los 10 s)
+  - [x] Alternar click-through con ⌘⇧Espacio / Ctrl+Shift+Espacio (sin botón en la barra: solo con el atajo; la tarjeta se vuelve más transparente mientras está activo)
   - [x] 🐧 Wayland vía portal `GlobalShortcuts` (`cluer-hotkeys/src/wayland.rs`, crate `ashpd`): hilo propio con
         runtime de tokio; las teclas se traducen al formato XDG (`CTRL+SHIFT+backslash`, `portal_keys.rs`, con tests)
         y el escritorio decide (diálogo la primera vez). Mientras se edita un atajo no se rehace la sesión, solo se
@@ -299,10 +299,19 @@ primer arranque la app pide (o explica cómo dar) todos los permisos que necesit
 
 ## Etapa 7: Empaquetado e instalación por plataforma
 ### 🍎 macOS
-- [ ] Bundle `.app` (cargo-bundle o script) con GTK embebido (`gtk-mac-bundler` / dylibbundler)
-- [ ] Info.plist: `NSMicrophoneUsageDescription`, `NSAudioCaptureUsageDescription`, `LSUIElement`
-- [ ] Hardened runtime + entitlement `com.apple.security.device.audio-input`
-- [ ] Firma Developer ID + notarización + `.dmg`
+- [x] Bundle `.app` con GTK embebido: `cargo xtask package` → `target/dist/Cluer.app` (`xtask/src/bundle_macos.rs`).
+      Copia las 44 `.dylib` de Homebrew a `Contents/Frameworks` y reescribe sus rutas (`@executable_path/…`,
+      como `dylibbundler`), más los esquemas de GTK y el lector SVG de gdk-pixbuf. Al arrancar desde el bundle,
+      `apps/cluer/src/bundle.rs` fija `GSETTINGS_SCHEMA_DIR`, `GDK_PIXBUF_MODULE_FILE`… y escribe
+      `loaders.cache` en `~/Library/Caches/app.cluer.Cluer`. Comprobado con `lsof`: no carga nada de Homebrew
+      (solo lee las traducciones de GTK si existen). Icono: `packaging/macos/icon.svg` → `Cluer.icns`
+- [x] Info.plist: `NSMicrophoneUsageDescription`, `NSAudioCaptureUsageDescription`, `LSUIElement`, id `app.cluer.Cluer`
+- [x] Hardened runtime + entitlements (`packaging/macos/entitlements.plist`): `device.audio-input` y
+      `cs.disable-library-validation` (necesario con firma local; quitar con Developer ID)
+- [x] `.dmg` con acceso directo a Aplicaciones (`target/dist/Cluer-<versión>.dmg`) y firma local (ad-hoc).
+      En otro Mac: clic derecho → Abrir la primera vez. Falta probar la instalación desde el `.dmg`
+- [ ] ⏳ Firma Developer ID + notarización (cuando haya cuenta de Apple Developer, 99 USD/año)
+- [ ] Traducciones de GTK dentro del bundle (`share/locale/es`), para los textos propios de GTK
 ### 🪟 Windows
 - [ ] Instalador MSI/MSIX (`cargo-wix` o Inno Setup) con DLLs de GTK4
 - [ ] Firma de código
