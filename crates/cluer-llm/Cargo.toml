@@ -1,6 +1,6 @@
 [package]
 name = "cluer-llm"
-description = "Asistente (LLM) con streaming. Strategy + Factory: Gemini, DeepSeek, OpenRouter… por el protocolo de chat compatible."
+description = "Asistente (LLM) con streaming. Strategy + Factory: Gemini, DeepSeek, OpenRouter y OpenAI por el protocolo de chat compatible; Anthropic (Claude) con el suyo."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

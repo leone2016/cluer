@@ -19,7 +19,13 @@ fn data_url(shot: &Screenshot) -> String {
 }
 
 /// `extra`: campos propios del proveedor que se añaden al cuerpo (p. ej. desactivar el razonamiento).
-pub(crate) fn request_body(model: &str, req: &LlmRequest, extra: Option<&Value>) -> Value {
+/// `tokens_field`: nombre del límite de tokens (`max_tokens`; `OpenAI` usa `max_completion_tokens`).
+pub(crate) fn request_body(
+    model: &str,
+    req: &LlmRequest,
+    tokens_field: &str,
+    extra: Option<&Value>,
+) -> Value {
     let mut user = vec![json!({ "type": "text", "text": req.user })];
     user.extend(
         req.images.iter().map(|s| json!({ "type": "image_url", "image_url": { "url": data_url(s) } })),
@@ -36,13 +42,20 @@ pub(crate) fn request_body(model: &str, req: &LlmRequest, extra: Option<&Value>)
     let mut body = json!({
         "model": model,
         "stream": true,
-        "max_tokens": req.max_tokens,
         "messages": messages,
     });
-    if let (Some(Value::Object(extra)), Value::Object(body)) = (extra, &mut body) {
+    if let Value::Object(obj) = &mut body {
+        obj.insert(tokens_field.to_owned(), json!(req.max_tokens));
+    }
+    merge(&mut body, extra);
+    body
+}
+
+/// Añade (o reemplaza) los campos de `extra` en `body`.
+pub(crate) fn merge(body: &mut Value, extra: Option<&Value>) {
+    if let (Some(Value::Object(extra)), Value::Object(body)) = (extra, body) {
         body.extend(extra.clone());
     }
-    body
 }
 
 /// Lo que puede traer cada evento del streaming.
@@ -76,24 +89,33 @@ struct ApiError {
     message: Option<String>,
 }
 
-/// Junta los bytes que llegan por la red y devuelve eventos completos (líneas `data: …`).
+/// Convierte los bytes de la red en eventos. Cada protocolo tiene el suyo.
+pub(crate) trait Decode: Default + Send + 'static {
+    fn push(&mut self, bytes: &[u8]) -> Vec<Event>;
+}
+
+/// Junta los bytes hasta tener líneas completas y pasa cada una (sin espacios) a `parse`.
+pub(crate) fn split_lines(buf: &mut Vec<u8>, bytes: &[u8], parse: fn(&str) -> Option<Event>) -> Vec<Event> {
+    buf.extend_from_slice(bytes);
+    let mut events = vec![];
+    while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+        let line: Vec<u8> = buf.drain(..=pos).collect();
+        if let Some(ev) = parse(String::from_utf8_lossy(&line).trim()) {
+            events.push(ev);
+        }
+    }
+    events
+}
+
+/// Streaming del protocolo compatible (líneas `data: …`).
 #[derive(Debug, Default)]
 pub(crate) struct SseDecoder {
     buf: Vec<u8>,
 }
 
-impl SseDecoder {
-    pub(crate) fn push(&mut self, bytes: &[u8]) -> Vec<Event> {
-        self.buf.extend_from_slice(bytes);
-        let mut events = vec![];
-        while let Some(pos) = self.buf.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = self.buf.drain(..=pos).collect();
-            let line = String::from_utf8_lossy(&line);
-            if let Some(ev) = parse_line(line.trim()) {
-                events.push(ev);
-            }
-        }
-        events
+impl Decode for SseDecoder {
+    fn push(&mut self, bytes: &[u8]) -> Vec<Event> {
+        split_lines(&mut self.buf, bytes, parse_line)
     }
 }
 
@@ -115,6 +137,15 @@ fn parse_line(line: &str) -> Option<Event> {
     }
 }
 
+/// Aviso al principio de la respuesta cuando el modelo no pudo ver la captura.
+pub(crate) const NO_VISION_NOTICE: &str = "_(Este modelo no ve imágenes: respondo sin la captura de pantalla. Elige un modelo con visión para que vea la pantalla.)_\n\n";
+
+/// El 400 se debe a que el modelo no acepta imágenes (Ollama: «does not support multimodal»).
+pub(crate) fn rejects_images(body: &str) -> bool {
+    let b = body.to_lowercase();
+    b.contains("multimodal") || (b.contains("image") && (b.contains("support") || b.contains("vision")))
+}
+
 /// Error HTTP antes del streaming. Gemini devuelve `[{"error":…}]`; el resto, `{"error":…}`.
 pub(crate) fn http_error(provider: &str, status: u16, body: &str) -> AdapterError {
     let parsed: Option<Value> = serde_json::from_str(body).ok();
@@ -128,6 +159,7 @@ pub(crate) fn http_error(provider: &str, status: u16, body: &str) -> AdapterErro
         401 | 403 => AdapterError::PermissionDenied(format!("API key rechazada. {detail}")),
         402 => AdapterError::Backend(format!("sin saldo. {detail}")),
         429 => AdapterError::Backend(format!("demasiadas peticiones o cuota agotada. {detail}")),
+        529 => AdapterError::Backend(format!("el proveedor está saturado; prueba en un momento. {detail}")),
         _ => AdapterError::Backend(detail),
     }
 }
@@ -157,21 +189,29 @@ mod tests {
 
     #[test]
     fn body_has_system_user_text_and_images() {
-        let b = request_body("m1", &req(1), None);
+        let b = request_body("m1", &req(1), "max_tokens", None);
         assert_eq!(b["model"], "m1");
         assert_eq!(b["stream"], true);
         assert_eq!(b["max_tokens"], 99);
         assert_eq!(b["messages"][0]["content"], "sys");
         assert_eq!(b["messages"][1]["content"][0]["text"], "hola");
         assert_eq!(b["messages"][1]["content"][1]["image_url"]["url"], "data:image/png;base64,AQID");
-        assert_eq!(request_body("m", &req(0), None)["messages"][1]["content"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            request_body("m", &req(0), "max_tokens", None)["messages"][1]["content"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         let mut jpeg = req(1);
         jpeg.images[0].format = ImageFormat::Jpeg;
-        assert!(request_body("m", &jpeg, None).to_string().contains("image/jpeg"));
+        assert!(request_body("m", &jpeg, "max_tokens", None).to_string().contains("image/jpeg"));
         let fast = json!({ "thinking": { "type": "disabled" }, "max_tokens": 5 });
-        let b = request_body("m", &req(0), Some(&fast));
+        let b = request_body("m", &req(0), "max_tokens", Some(&fast));
         assert_eq!(b["thinking"]["type"], "disabled");
         assert_eq!(b["max_tokens"], 5, "el proveedor puede ajustar campos");
+        let o = request_body("m", &req(0), "max_completion_tokens", None);
+        assert_eq!((o["max_completion_tokens"].as_u64(), o.get("max_tokens")), (Some(99), None));
     }
 
     #[test]
@@ -215,6 +255,15 @@ mod tests {
         assert!(
             matches!(http_error("x", 500, "<html>boom</html>"), AdapterError::Backend(m) if m.contains("<html>boom"))
         );
+        assert!(matches!(http_error("x", 529, "{}"), AdapterError::Backend(m) if m.contains("saturado")));
+    }
+
+    #[test]
+    fn detects_models_without_vision() {
+        let ollama = r#"{"error":{"message":"Multimodal data provided, but model does not support multimodal requests."}}"#;
+        assert!(rejects_images(ollama));
+        assert!(rejects_images("this model does not support image input"));
+        assert!(!rejects_images(r#"{"error":{"message":"reasoning_effort not supported"}}"#));
     }
 
     #[test]
@@ -224,7 +273,7 @@ mod tests {
             cluer_domain::ports::ChatMessage { role: ChatRole::User, text: "resuelve".into() },
             cluer_domain::ports::ChatMessage { role: ChatRole::Assistant, text: "listo".into() },
         ];
-        let body = request_body("m", &r, None);
+        let body = request_body("m", &r, "max_tokens", None);
         let roles: Vec<&str> =
             body["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
         assert_eq!(roles, ["system", "user", "assistant", "user"]);

@@ -158,6 +158,14 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] Puertos `LlmProvider` (factory) + `LlmClient` (strategy); catálogo común `ProviderCatalog` para STT y LLM
 - [x] `cluer-llm::compat`: protocolo de chat compatible con streaming (SSE) e imágenes en base64, probado contra servidor falso
 - [x] Proveedores: DeepSeek (`deepseek-flash`, predeterminado), Gemini (`gemini-3.5-flash-lite`), OpenRouter (`openrouter/auto`)
+- [x] Proveedor OpenAI (protocolo compatible, `gpt-5-mini`): `max_completion_tokens`, razonamiento mínimo y lista
+      de modelos solo de chat. Sin saldo por API (se ve en su web)
+- [x] Proveedor Anthropic / Claude (`cluer-llm::anthropic`, Messages API propia, `claude-opus-5-5`): esfuerzo
+      bajo + `fallbacks` del servidor en los modelos que lo admiten; si el modelo lo rechaza (400) se repite sin ello
+- [x] Proveedor Ollama (local, sin API key, `OLLAMA_HOST` o `127.0.0.1:11434`): lista los modelos instalados
+      con `/api/tags` (sin embeddings, indica si ven la pantalla o razonan). Si el modelo no ve imágenes, se repite
+      sin la captura y se avisa en la respuesta. Si Ollama está cerrado, el error lo dice
+- [ ] ⚠️ Prueba real con OpenAI y con Anthropic (clave propia en Ajustes) y medición al primer token
 - [x] Modo rápido por proveedor (razonamiento apagado o mínimo); si el modelo lo rechaza (400) se repite sin él
 - [x] API keys en el llavero del SO (`llm.<proveedor>.api_key`); `cluer-cli llm guardar-clave|preguntar`
 - [x] Botón "Preguntar" → captura + transcripción + modo → respuesta en streaming en el panel

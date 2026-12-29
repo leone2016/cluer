@@ -15,6 +15,10 @@ use super::protocol::http_error;
 pub enum ModelsApi {
     /// `GET {base}/models` → `data[].id` (`DeepSeek`, `OpenRouter`, Ollama…).
     OpenAi,
+    /// Igual que `OpenAi`, pero quitando los modelos que no son de chat (voz, imagen, embeddings…).
+    OpenAiChat,
+    /// API propia de Ollama: `GET {url}` (`/api/tags`), con capacidades de cada modelo local.
+    Ollama { url: String },
     /// API propia de Google: `GET {url}` con cabecera `x-goog-api-key`.
     Gemini { url: String },
 }
@@ -34,6 +38,8 @@ pub enum AccountApi {
 pub(crate) enum Auth {
     Bearer,
     GoogleKey,
+    /// `x-api-key` + `anthropic-version`.
+    Anthropic,
 }
 
 pub(crate) async fn get_json(
@@ -47,9 +53,13 @@ pub(crate) async fn get_json(
         req = match auth {
             Auth::Bearer => req.bearer_auth(key.expose()),
             Auth::GoogleKey => req.header("x-goog-api-key", key.expose()),
+            Auth::Anthropic => req.header("x-api-key", key.expose()),
         };
     }
-    let resp = req.send().await.map_err(|e| AdapterError::Backend(format!("{provider}: {e}")))?;
+    if matches!(auth, Auth::Anthropic) {
+        req = req.header("anthropic-version", crate::anthropic::API_VERSION);
+    }
+    let resp = req.send().await.map_err(|e| send_error(provider, url, &e))?;
     let status = resp.status();
     let body = resp.text().await.map_err(|e| AdapterError::Backend(format!("{provider}: {e}")))?;
     if !status.is_success() {
@@ -57,6 +67,20 @@ pub(crate) async fn get_json(
     }
     serde_json::from_str(&body)
         .map_err(|e| AdapterError::Backend(format!("{provider}: respuesta no válida: {e}")))
+}
+
+/// Error al enviar. Si no hay nada escuchando (p. ej. Ollama cerrado), se dice claramente.
+pub(crate) fn send_error(provider: &str, url: &str, e: &reqwest::Error) -> AdapterError {
+    if e.is_connect() {
+        AdapterError::Backend(connect_message(provider, url))
+    } else {
+        AdapterError::Backend(format!("{provider}: {e}"))
+    }
+}
+
+fn connect_message(provider: &str, url: &str) -> String {
+    let host = url.split('/').take(3).collect::<Vec<_>>().join("/");
+    format!("{provider}: no se pudo conectar con {host}. ¿Está abierto?")
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -71,9 +95,40 @@ fn sorted(mut models: Vec<ModelInfo>) -> Vec<ModelInfo> {
 
 /// `{"data": [{"id": "...", "name": "..."}]}`.
 pub(crate) fn openai_models(v: &Value) -> Vec<ModelInfo> {
+    data_models(v, "name")
+}
+
+/// `{"data": [{"id": "...", "display_name": "..."}]}` (Anthropic).
+pub(crate) fn anthropic_models(v: &Value) -> Vec<ModelInfo> {
+    data_models(v, "display_name")
+}
+
+/// Partes del id de los modelos de `OpenAI` que no sirven para chatear.
+const NOT_CHAT: [&str; 11] = [
+    "embedding",
+    "tts",
+    "whisper",
+    "dall-e",
+    "moderation",
+    "transcribe",
+    "realtime",
+    "audio",
+    "image",
+    "search",
+    "davinci",
+];
+
+/// Lista de `OpenAI` sin los modelos que no son de chat.
+pub(crate) fn openai_chat_models(v: &Value) -> Vec<ModelInfo> {
+    let mut list = openai_models(v);
+    list.retain(|m| !NOT_CHAT.iter().any(|x| m.id.contains(x)));
+    list
+}
+
+fn data_models(v: &Value, name_key: &str) -> Vec<ModelInfo> {
     let list = v.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
     sorted(
-        list.iter().filter_map(|m| Some(ModelInfo { id: text(m, "id")?, name: text(m, "name") })).collect(),
+        list.iter().filter_map(|m| Some(ModelInfo { id: text(m, "id")?, name: text(m, name_key) })).collect(),
     )
 }
 
@@ -92,6 +147,38 @@ pub(crate) fn gemini_models(v: &Value) -> Vec<ModelInfo> {
                 let name = text(m, "name")?;
                 let id = name.strip_prefix("models/").unwrap_or(&name).to_owned();
                 Some(ModelInfo { id, name: text(m, "displayName") })
+            })
+            .collect(),
+    )
+}
+
+fn has(list: Option<&Vec<Value>>, cap: &str) -> bool {
+    list.is_some_and(|l| l.iter().any(|c| c.as_str() == Some(cap)))
+}
+
+/// `{"models": [{"name": "llama3.2:latest", "capabilities": ["completion"], "details": {...}}]}`.
+/// Solo los que sirven para chatear (sin embeddings); en el nombre, tamaño y si ve imágenes.
+pub(crate) fn ollama_models(v: &Value) -> Vec<ModelInfo> {
+    let list = v.get("models").and_then(Value::as_array).cloned().unwrap_or_default();
+    sorted(
+        list.iter()
+            .filter_map(|m| {
+                let id = text(m, "name")?;
+                let caps = m.get("capabilities").and_then(Value::as_array);
+                let chat = if caps.is_some() { has(caps, "completion") } else { !id.contains("embed") };
+                if !chat {
+                    return None;
+                }
+                let details = m.get("details").cloned().unwrap_or_default();
+                let mut parts: Vec<String> = ["parameter_size", "quantization_level"]
+                    .iter()
+                    .filter_map(|k| text(&details, k))
+                    .collect();
+                parts.push(if has(caps, "vision") { "ve la pantalla".into() } else { "solo texto".into() });
+                if has(caps, "thinking") {
+                    parts.push("razona".into());
+                }
+                Some(ModelInfo { id, name: Some(parts.join(" · ")) })
             })
             .collect(),
     )
@@ -158,6 +245,10 @@ mod tests {
         assert_eq!(m.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(m[0].name.as_deref(), Some("Modelo A"));
         assert!(openai_models(&json!({})).is_empty());
+        let openai = json!({"data": [{"id": "gpt-5-mini"}, {"id": "text-embedding-3-small"}, {"id": "gpt-4o-mini-tts"}]});
+        assert_eq!(openai_chat_models(&openai), [ModelInfo { id: "gpt-5-mini".into(), name: None }]);
+        let claude = anthropic_models(&json!({"data": [{"id": "claude-x", "display_name": "Claude X"}]}));
+        assert_eq!(claude, [ModelInfo { id: "claude-x".into(), name: Some("Claude X".into()) }]);
 
         let g = json!({"models": [
             {"name": "models/gemini-x", "displayName": "Gemini X", "supportedGenerationMethods": ["generateContent"]},
@@ -166,6 +257,33 @@ mod tests {
         ]});
         let m = gemini_models(&g);
         assert_eq!(m, [ModelInfo { id: "gemini-x".into(), name: Some("Gemini X".into()) }]);
+    }
+
+    #[test]
+    fn reads_local_ollama_models() {
+        let v = json!({"models": [
+            {"name": "llama3.2:latest", "capabilities": ["completion", "tools"],
+             "details": {"parameter_size": "3.2B", "quantization_level": "Q4_K_M"}},
+            {"name": "nomic-embed-text:latest", "capabilities": ["embedding"]},
+            {"name": "gemma3:4b", "capabilities": ["completion", "vision", "thinking"], "details": {}},
+            {"name": "viejo:1b"},
+            {"name": "otro-embed:1b"},
+            {"sin": "nombre"}
+        ]});
+        let m = ollama_models(&v);
+        let ids: Vec<_> = m.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["gemma3:4b", "llama3.2:latest", "viejo:1b"]);
+        assert_eq!(m[0].name.as_deref(), Some("ve la pantalla · razona"));
+        assert_eq!(m[1].name.as_deref(), Some("3.2B · Q4_K_M · solo texto"));
+        assert!(ollama_models(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn says_when_the_local_server_is_closed() {
+        assert_eq!(
+            connect_message("ollama", "http://127.0.0.1:11434/v1/chat/completions"),
+            "ollama: no se pudo conectar con http://127.0.0.1:11434. ¿Está abierto?"
+        );
     }
 
     #[test]

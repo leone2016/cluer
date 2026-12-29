@@ -109,6 +109,7 @@ mod tests {
             },
             base_url: "http://127.0.0.1:9".into(),
             default_model: "m",
+            tokens_field: "max_tokens",
             fast: None,
             models_api: cluer_llm::ModelsApi::OpenAi,
             account_api: cluer_llm::AccountApi::None,

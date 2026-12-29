@@ -13,10 +13,10 @@ use tokio::{
     net::TcpListener,
 };
 
-use super::{CompatProvider, tokens};
+use super::{CompatProvider, SseDecoder, tokens};
 
 /// Responde una vez con `status` y `body`, y guarda la petición recibida.
-async fn fake_server(status: &'static str, body: &'static str) -> (String, Arc<Mutex<String>>) {
+pub(crate) async fn fake_server(status: &'static str, body: &'static str) -> (String, Arc<Mutex<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1/", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(String::new()));
@@ -66,6 +66,7 @@ fn provider(base_url: &str, needs_key: bool) -> CompatProvider {
         },
         base_url: base_url.into(),
         default_model: "modelo-x",
+        tokens_field: "max_tokens",
         fast: Some(serde_json::json!({ "reasoning_effort": "minimal" })),
         models_api: super::ModelsApi::OpenAi,
         account_api: super::AccountApi::DeepSeek,
@@ -116,12 +117,19 @@ async fn fake_server_twice(
     first: &'static str,
     first_body: &'static str,
 ) -> (String, Arc<Mutex<Vec<String>>>) {
+    fake_server_seq(vec![(first, first_body), ("200 OK", SSE)]).await
+}
+
+/// Una respuesta por conexión, en orden; guarda cada petición recibida.
+pub(crate) async fn fake_server_seq(
+    replies: Vec<(&'static str, &'static str)>,
+) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1/", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(vec![]));
     let s = seen.clone();
     tokio::spawn(async move {
-        for (status, body) in [(first, first_body), ("200 OK", SSE)] {
+        for (status, body) in replies {
             let (mut sock, _) = listener.accept().await.unwrap();
             let mut buf = vec![0u8; 65536];
             let n = sock.read(&mut buf).await.unwrap();
@@ -176,17 +184,17 @@ fn token_stream_stops_on_error_and_on_close() {
         Ok(b"data: {\"error\":{\"message\":\"x\"}}\n"),
         Ok(b"data: {\"choices\":[{\"delta\":{\"content\":\"nunca\"}}]}\n"),
     ];
-    let out: Vec<_> = block_on(tokens(stream::iter(chunks)).collect());
+    let out: Vec<_> = block_on(tokens::<SseDecoder, _, _, _>(stream::iter(chunks)).collect());
     assert!(matches!(&out[..], [Ok(a), Err(_)] if a == "a"));
 
     let cut: Vec<Result<&[u8], &str>> =
         vec![Ok(b"data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n"), Err("reset")];
-    let out: Vec<_> = block_on(tokens(stream::iter(cut)).collect());
+    let out: Vec<_> = block_on(tokens::<SseDecoder, _, _, _>(stream::iter(cut)).collect());
     assert!(matches!(&out[..], [Ok(_), Err(AdapterError::Backend(m))] if m.contains("reset")));
 
     let closed: Vec<Result<&[u8], &str>> =
         vec![Ok(b"data: {\"choices\":[{\"delta\":{\"content\":\"c\"}}]}\n")];
-    assert_eq!(block_on(tokens(stream::iter(closed)).collect::<Vec<_>>()).len(), 1);
+    assert_eq!(block_on(tokens::<SseDecoder, _, _, _>(stream::iter(closed)).collect::<Vec<_>>()).len(), 1);
 }
 
 #[tokio::test]
@@ -238,4 +246,57 @@ async fn gemini_models_use_google_key_header_and_no_account() {
         matches!(provider(&url, true).models(None).await, Err(AdapterError::Backend(m)) if m.contains("no válida"))
     );
     assert!(provider("http://127.0.0.1:9", true).models(None).await.is_err());
+}
+
+#[tokio::test]
+async fn model_without_vision_answers_without_the_screenshot_and_says_so() {
+    let no_vision = r#"{"error":{"message":"Multimodal data provided, but model does not support multimodal requests."}}"#;
+    let (url, seen) =
+        fake_server_seq(vec![("400 Bad Request", no_vision), ("400 Bad Request", "{}"), ("200 OK", SSE)])
+            .await;
+    let client = provider(&url, false).create(&LlmSettings::default(), None).unwrap();
+    let mut r = req();
+    r.images = vec![cluer_domain::model::Screenshot {
+        format: cluer_domain::model::ImageFormat::Png,
+        width: 1,
+        height: 1,
+        bytes: vec![1],
+        taken_at: std::time::SystemTime::now(),
+    }];
+    let out: Vec<String> = client.stream(r).await.unwrap().map(Result::unwrap).collect().await;
+    assert!(out[0].contains("no ve imágenes"));
+    assert_eq!(out[1..].concat(), "Hola, mundo");
+    let seen = seen.lock().unwrap();
+    assert!(seen[0].contains("image_url") && seen[0].contains("reasoning_effort"));
+    assert!(!seen[1].contains("image_url") && seen[1].contains("reasoning_effort"));
+    assert!(!seen[2].contains("image_url") && !seen[2].contains("reasoning_effort"));
+}
+
+#[tokio::test]
+async fn bad_request_without_retries_left_is_an_error() {
+    let (url, _) =
+        fake_server_seq(vec![("400 Bad Request", "{}"), ("400 Bad Request", r#"{"error":"mal"}"#)]).await;
+    let client = provider(&url, false).create(&LlmSettings::default(), None).unwrap();
+    assert!(matches!(client.stream(req()).await.err(), Some(AdapterError::Backend(m)) if m.contains("mal")));
+}
+
+#[tokio::test]
+async fn lists_local_ollama_models_and_explains_when_it_is_closed() {
+    let (url, seen) = fake_server(
+        "200 OK",
+        r#"{"models":[{"name":"llama3.2:latest","capabilities":["completion"]},{"name":"nomic-embed-text:latest","capabilities":["embedding"]}]}"#,
+    )
+    .await;
+    let mut p = provider("http://127.0.0.1:9", false);
+    p.models_api = super::ModelsApi::Ollama { url: format!("{url}api/tags") };
+    let ids: Vec<_> = p.models(None).await.unwrap().into_iter().map(|m| m.id).collect();
+    assert_eq!(ids, ["llama3.2:latest"]);
+    assert!(seen.lock().unwrap().starts_with("GET /v1/api/tags "));
+
+    p.models_api = super::ModelsApi::Ollama { url: "http://127.0.0.1:9/api/tags".into() };
+    assert!(matches!(p.models(None).await, Err(AdapterError::Backend(m)) if m.contains("¿Está abierto?")));
+    let client = p.create(&LlmSettings::default(), None).unwrap();
+    assert!(
+        matches!(client.stream(req()).await.err(), Some(AdapterError::Backend(m)) if m.contains("¿Está abierto?"))
+    );
 }
