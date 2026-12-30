@@ -16,7 +16,7 @@ $stage = "$root\target\windows\Cluer"
 $dist = "$root\target\dist"
 $exe = "$root\target\release\cluer.exe"
 if (-not $Gtk -or -not (Test-Path "$Gtk\bin\gtk-4-1.dll")) { throw "GTK_DIR no apunta a GTK 4 de gvsbuild" }
-if (-not (Test-Path $exe)) { throw "falta $exe: antes, cargo xtask bundle" }
+if (-not (Test-Path $exe)) { throw "falta ${exe}: antes, cargo xtask bundle" }
 
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$stage\bin", "$stage\share\glib-2.0\schemas", "$stage\lib", $dist | Out-Null
