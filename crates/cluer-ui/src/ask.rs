@@ -36,8 +36,9 @@ pub(crate) fn spawn(
             s.input(AppMsg::Captured(shot.clone()));
         }
         if let Some(e) = warn {
-            s.input(AppMsg::Notice(format!(
-                "Sin captura de pantalla: {e}. Revisa Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla."
+            s.input(AppMsg::Notice(cluer_application::use_cases::ask::capture_warning(
+                std::env::consts::OS,
+                &e,
             )));
         }
         stream(llm, req, &s);

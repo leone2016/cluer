@@ -592,6 +592,8 @@ name = "cluer-screen"
 version = "1.0.0"
 dependencies = [
  "cluer-domain",
+ "image",
+ "windows 0.61.3",
 ]
 
 [[package]]

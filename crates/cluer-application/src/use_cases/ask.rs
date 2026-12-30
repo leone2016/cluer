@@ -29,6 +29,21 @@ pub struct AskAssistant {
     llm: Arc<dyn LlmClient>,
 }
 
+/// Aviso cuando la pregunta sale sin captura. Solo en macOS el motivo habitual es un permiso;
+/// si el sistema aún no tiene captura, se dice tal cual (sin mandar a ajustes que no existen).
+pub fn capture_warning(os: &str, e: &AdapterError) -> String {
+    match (os, e) {
+        (_, AdapterError::NotImplemented(_)) => {
+            "Sin captura de pantalla: todavía no está disponible en este sistema. La pregunta va sin imagen."
+                .into()
+        }
+        ("macos", _) => format!(
+            "Sin captura de pantalla: {e}. Revisa Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla."
+        ),
+        _ => format!("Sin captura de pantalla: {e}. La pregunta va sin imagen."),
+    }
+}
+
 impl AskAssistant {
     pub fn new(screen: Arc<dyn ScreenCapturer>, llm: Arc<dyn LlmClient>) -> Self {
         Self { screen, llm }
@@ -191,5 +206,18 @@ mod tests {
         let (req, _) = uc.build_request(&never, &Transcript::default(), Some("¿y ahora?"), &h);
         assert!(req.images.is_empty(), "sin captura nueva no va ninguna imagen");
         assert_eq!(req.history.len(), 2);
+    }
+
+    #[test]
+    fn capture_warnings_depend_on_the_system() {
+        let pending = AdapterError::NotImplemented("captura en Linux (etapa 3)");
+        let denied = AdapterError::PermissionDenied("pantalla".into());
+        for os in ["macos", "windows", "linux"] {
+            let w = capture_warning(os, &pending);
+            assert!(w.contains("todavía no está disponible") && !w.contains("Ajustes"), "{w}");
+        }
+        assert!(capture_warning("macos", &denied).contains("Grabación de pantalla"));
+        let win = capture_warning("windows", &AdapterError::Backend("falló BitBlt".into()));
+        assert!(win.contains("BitBlt") && !win.contains("Privacidad"), "{win}");
     }
 }

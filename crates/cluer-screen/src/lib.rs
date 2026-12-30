@@ -3,7 +3,7 @@
 //! | Plataforma | v0 (ahora) | Objetivo |
 //! |---|---|---|
 //! | macOS   | `screencapture -x` (respeta `sharingType = none`, así que el overlay no sale) | ScreenCaptureKit (`SCScreenshotManager`) |
-//! | Windows | pendiente | Windows.Graphics.Capture o crate `xcap` |
+//! | Windows | GDI `BitBlt` del monitor del cursor (respeta `WDA_EXCLUDEFROMCAPTURE`) → JPEG | `Windows.Graphics.Capture` |
 //! | Linux X11 | pendiente | `xcap` (XGetImage / XShm) |
 //! | Linux Wayland | pendiente | xdg-desktop-portal `Screenshot` (crate `ashpd`): pide confirmación al usuario |
 
@@ -11,8 +11,11 @@ use std::sync::Arc;
 
 use cluer_domain::ports::ScreenCapturer;
 
-// Solo lo usa macOS (`screencapture` da JPEG/PNG); los tests lo cubren en todos los sistemas.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "solo lo usa macos.rs"))]
+// Píxeles → JPEG: lo usa Windows (GDI da BGRA). Los tests lo cubren en todos los sistemas.
+#[cfg_attr(not(windows), allow(dead_code, reason = "solo lo usa windows.rs"))]
+mod encode;
+// Tamaños de JPEG/PNG: lo usan macOS (`screencapture`) y Windows (`encode`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "parte solo la usa macos.rs"))]
 mod png;
 
 #[cfg(target_os = "linux")]

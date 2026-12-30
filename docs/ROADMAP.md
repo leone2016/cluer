@@ -104,8 +104,9 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [ ] `Info.plist` del bundle con `NSMicrophoneUsageDescription` y `NSAudioCaptureUsageDescription` (etapa 7)
 
 ### 🪟 Windows (`cluer-audio/src/windows.rs`)
-- [ ] Sistema: `cpal` loopback sobre el dispositivo de salida (WASAPI), reutilizando `framer.rs`
-- [ ] Micrófono: `cpal`
+- [x] Sistema: `cpal` loopback sobre el dispositivo de salida (WASAPI, `AUDCLNT_STREAMFLAGS_LOOPBACK`), reutilizando `framer.rs`
+- [x] Micrófono: `cpal` (WASAPI), con aviso que lleva a Configuración → Privacidad y seguridad → Micrófono
+- [ ] ⚠️ **PROBAR EN 🪟**: sesión con Soniox o un modelo local; «Yo» = micrófono, «Ellos» = lo que suena
 
 ### 🐧 Linux (`cluer-audio/src/linux.rs`)
 - [x] Sistema: `parec --device=@DEFAULT_MONITOR@`
@@ -121,11 +122,16 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] 🍎 v0: `screencapture -x` (botón "Preguntar" informa tamaño y backend)
 - [ ] 🍎 Capturar la pantalla bajo el cursor (no sólo la principal)
 - [ ] 🍎 v1: ScreenCaptureKit (`SCScreenshotManager`; comparte base con L1) con `objc2-screen-capture-kit`
-- [ ] 🪟 Windows.Graphics.Capture o crate `xcap`
+- [x] 🪟 v0: GDI `BitBlt` del monitor bajo el cursor (o el pedido por índice) → BGRA → JPEG ≤ 1600 px q75
+      (`cluer-screen/src/windows.rs` + `encode.rs`, con tests). GDI respeta `WDA_EXCLUDEFROMCAPTURE`.
+      ⚠️ **PROBAR EN 🪟**: que la captura llegue al asistente y que el overlay no salga en ella
+- [ ] 🪟 v1: `Windows.Graphics.Capture` (más rápido, HDR)
 - [ ] 🐧X `xcap`
 - [ ] 🐧W Portal `Screenshot` con `ashpd` (ocultar el overlay antes de capturar)
 - [ ] Común: redimensionar (lado largo ≤ 1568 px) y pasar a JPEG q80 (`image` crate)
 - [ ] Onboarding de permisos (🍎 Grabación de pantalla → abrir Ajustes del Sistema)
+- [x] El aviso «sin captura» depende del sistema (`ask::capture_warning`): solo en 🍎 manda a Grabación de pantalla;
+      si el sistema aún no tiene captura, lo dice en vez de mandar a unos ajustes que no existen
 
 **Aceptación:** "Preguntar" genera una captura **en la que no aparece el overlay** (🍎/🪟).
 
