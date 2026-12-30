@@ -481,6 +481,7 @@ dependencies = [
  "cluer-storage",
  "cluer-stt",
  "cluer-ui",
+ "cluer-updates",
  "tracing",
  "tracing-subscriber",
 ]
@@ -650,6 +651,17 @@ dependencies = [
  "gdk4-x11",
  "relm4",
  "tracing",
+]
+
+[[package]]
+name = "cluer-updates"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "cluer-domain",
+ "reqwest",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

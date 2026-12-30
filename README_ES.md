@@ -41,12 +41,37 @@ cargo xtask hooks               # una vez: activa pre-commit / pre-push
 cargo xtask quick               # fmt + lint + tamaño + arquitectura
 cargo xtask ci                  # quick + tests con cobertura ≥ 90 %  ← antes de cada entrega
 cargo xtask package             # ci y, si pasa, build --release (+ 🍎 Cluer.app y .dmg en target/dist)
+cargo xtask bundle              # lo mismo sin ci (lo que usa el workflow de release)
 cargo test -p cluer-application # una sola pieza
 cargo run -p cluer              # la app completa (necesita GTK4 instalado)
 RUST_LOG=debug cargo run -p cluer
 ```
 
 Herramientas: `rustup component add rustfmt clippy llvm-tools-preview` y `cargo install cargo-llvm-cov`.
+La versión de Rust está fijada en `rust-toolchain.toml` (la misma en todos los equipos, CI y releases).
+
+## Versiones y releases
+
+Una versión es la fecha y hora UTC del release: **`vcluer-AAAA-MM-DD-HH.MM.SS`** (git no admite `:` en un tag,
+por eso la hora va con puntos). La app la muestra al final de Ajustes.
+
+```bash
+cargo xtask version                       # el tag de ahora mismo
+cargo xtask tag                           # crea ese tag en local (no lo sube)
+git push origin vcluer-…                  # subir el tag lanza .github/workflows/release.yml
+```
+
+El workflow compila los tres instaladores en los runners de GitHub y crea un release en **borrador** con ellos y
+`SHA256SUMS`; nunca publica. Se revisa en GitHub y se publica a mano. `<v>` = el tag sin `vcluer-`.
+
+| Sistema | Archivo | Cómo se hace |
+|---|---|---|
+| 🍎 macOS (Apple Silicon) | `cluer-<v>-macos-arm64.dmg` | `cargo xtask bundle` (GTK de Homebrew dentro del `.app`) |
+| 🐧 Linux x86_64 | `cluer-<v>-linux-x86_64.AppImage` | `packaging/linux/build-appimage.sh` (linuxdeploy + plugin GTK), en Ubuntu 24.04 |
+| 🪟 Windows x64 | `cluer-<v>-windows-x64-setup.exe` | `packaging/windows/build.ps1` (GTK de gvsbuild + Inno Setup) |
+
+Ninguno va firmado todavía (sin Developer ID de Apple ni certificado de Windows). Las notas del release
+(`packaging/release-notes.md`) explican cómo abrirlos la primera vez.
 
 ## Instalación por plataforma (desarrollo)
 
@@ -57,11 +82,12 @@ En los tres sistemas se compila igual (`cargo xtask …`); solo cambia cómo se 
 brew install gtk4 pkg-config librsvg     # el audio es nativo (cpal), sin programas extra
 CLUER_WITH_GTK=1 cargo xtask ci          # comprueba que todo compila y pasan los tests
 RUST_LOG=info cargo run -p cluer         # abre Cluer
-CLUER_WITH_GTK=1 cargo xtask package     # target/dist/Cluer.app + Cluer-<versión>.dmg
+CLUER_WITH_GTK=1 cargo xtask package     # target/dist/Cluer.app + cluer-<versión>-macos-arm64.dmg
 ```
 Permisos (para Terminal/iTerm mientras desarrollas): Micrófono, Grabación de pantalla y Grabación de audio del sistema.
-Instalada desde el `.dmg`, Cluer.app pide los suyos. La firma es local (sin notarizar): en otro Mac,
-clic derecho → Abrir la primera vez.
+Instalada desde el `.dmg`, Cluer.app pide los suyos. La firma es local (sin notarizar): en otro Mac, la primera
+vez, Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». El `.dmg` pide la macOS para la que se
+compilaron las librerías de Homebrew (el bundle la lee de ellas y la pone en `LSMinimumSystemVersion`).
 
 ### 🐧 Linux
 **1. Rust y dependencias** (una vez):
@@ -91,30 +117,34 @@ Para probar X11 y Wayland por separado, en una sesión Wayland:
 En Wayland Cluer no puede ponerse por encima de las demás ventanas (pendiente: `gtk4-layer-shell`, no va en GNOME).
 
 ### 🪟 Windows
-Lo más sencillo es MSYS2 (también vale [gvsbuild](https://github.com/wingtk/gvsbuild) con MSVC).
+Lo mismo que el workflow de release: **MSVC** + GTK 4 de [gvsbuild](https://github.com/wingtk/gvsbuild).
+(MSYS2 / la variante GNU de Rust no sirve: ONNX Runtime, que usan los modelos locales de transcripción, solo trae
+binarios para MSVC.) Comandos para **PowerShell**.
 
 **1. Instalar** (una vez):
-1. Instala [MSYS2](https://www.msys2.org) y abre la terminal **«MSYS2 UCRT64»**.
-2. GTK4 y herramientas:
-   ```bash
-   pacman -S mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-toolchain
+1. [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) con la carga
+   **«Desarrollo para el escritorio con C++»**.
+2. Rust con [rustup](https://rustup.rs) (MSVC, la opción por defecto). La versión sale de `rust-toolchain.toml`.
+3. GTK 4: descarga `GTK4_Gvsbuild_2026.12.0_x64.zip` de los
+   [releases de gvsbuild](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0) (el mismo que fija el
+   workflow de release) y descomprímelo en `C:\gtk` (debe existir `C:\gtk\bin\gtk-4-1.dll`).
+4. Variables de entorno de tu usuario y luego **abre una terminal nueva**:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("PKG_CONFIG_PATH", "C:\gtk\lib\pkgconfig", "User")
+   $p = [Environment]::GetEnvironmentVariable("Path", "User")
+   [Environment]::SetEnvironmentVariable("Path", "$p;C:\gtk\bin", "User")
+   $l = [Environment]::GetEnvironmentVariable("LIB", "User")
+   [Environment]::SetEnvironmentVariable("LIB", "C:\gtk\lib;$l", "User")
    ```
-3. Rust con [rustup](https://rustup.rs), variante GNU (encaja con MSYS2):
-   ```bash
-   rustup toolchain install stable-x86_64-pc-windows-gnu
-   rustup default stable-x86_64-pc-windows-gnu
-   ```
-4. Si `cargo` no aparece dentro de UCRT64: `export PATH="$PATH:/c/Users/<tu-usuario>/.cargo/bin"`.
 
-**2. Compilar y abrir** (desde la terminal UCRT64):
-```bash
-cd /c/ruta/a/cluer
-CLUER_WITH_GTK=1 cargo xtask ci
-RUST_LOG=info cargo run -p cluer
-cargo xtask package                  # binario final en target\release\cluer.exe
+**2. Compilar y abrir** (desde la carpeta del repo):
+```powershell
+rustup show                                     # instala el Rust fijado la primera vez
+$env:RUST_LOG = "info"; cargo run -p cluer      # build de desarrollo: deja la consola y ahí salen los logs
+$env:CLUER_WITH_GTK = "1"; cargo xtask ci       # todo, como en CI
 ```
-Ese `.exe` necesita las DLL de GTK de MSYS2, así que de momento se abre desde la terminal UCRT64
-(el instalador que las mete dentro está pendiente en la etapa 7).
+`cargo run` funciona porque `C:\gtk\bin` está en el `Path` (las DLL de GTK). El instalador con GTK dentro lo arma
+`packaging/windows/build.ps1` (ver «Versiones y releases»).
 
 ### Qué revisar en 🪟 / 🐧
 Son las casillas con ⚠️ en `docs/ROADMAP.md`:

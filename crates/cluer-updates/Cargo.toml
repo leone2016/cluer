@@ -1,0 +1,18 @@
+[package]
+name = "cluer-updates"
+description = "Versiones nuevas: el último release publicado en GitHub y abrir su descarga en el navegador."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cluer-domain.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "io-util"] }
+
+[lints]
+workspace = true

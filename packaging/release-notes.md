@@ -2,9 +2,9 @@
 
 | Sistema | Archivo | Estado |
 |---|---|---|
-| macOS (Apple Silicon, M1 o posterior) | `Cluer-macOS-arm64.dmg` | ✔ Completo |
-| Linux x86_64 (Ubuntu 24.04+, Debian 13, Fedora 40+) | `Cluer-linux-x86_64.AppImage` | ⚠️ Experimental: chat y transcripción; **sin captura de pantalla** todavía |
-| Windows x64 | `Cluer-windows-x64-setup.exe` | ⚠️ Experimental: chat, captura de pantalla y transcripción (micrófono y audio del sistema); sin probar a fondo |
+| macOS (Apple Silicon, M1 o posterior) | `cluer-<versión>-macos-arm64.dmg` | ✔ Completo |
+| Linux x86_64 (Ubuntu 24.04+, Debian 13, Fedora 40+) | `cluer-<versión>-linux-x86_64.AppImage` | ⚠️ Experimental: chat y transcripción; **sin captura de pantalla** todavía |
+| Windows x64 | `cluer-<versión>-windows-x64-setup.exe` | ⚠️ Experimental: chat, captura de pantalla y transcripción (micrófono y audio del sistema); sin probar a fondo |
 
 `SHA256SUMS` tiene la huella de cada archivo (`shasum -a 256 -c SHA256SUMS`).
 
@@ -24,7 +24,7 @@ xattr -dr com.apple.quarantine /Applications/Cluer.app
 **Linux**:
 
 ```
-chmod +x Cluer-linux-x86_64.AppImage && ./Cluer-linux-x86_64.AppImage
+chmod +x cluer-*-linux-x86_64.AppImage && ./cluer-*-linux-x86_64.AppImage
 ```
 
 Para el audio hace falta `parec` (paquete `pulseaudio-utils` en Debian/Ubuntu, `libpulse` en Arch/Fedora).

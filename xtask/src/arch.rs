@@ -18,6 +18,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("cluer-secrets", &["cluer-domain"]),
     ("cluer-hotkeys", &["cluer-domain"]),
     ("cluer-permissions", &["cluer-domain"]),
+    ("cluer-updates", &["cluer-domain"]),
     (
         "cluer-cli",
         &[
@@ -46,6 +47,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "cluer-secrets",
             "cluer-hotkeys",
             "cluer-permissions",
+            "cluer-updates",
             "cluer-ui",
         ],
     ),

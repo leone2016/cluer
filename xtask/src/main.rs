@@ -12,7 +12,7 @@
 //! | `quick`     | fmt + lint + size + arch (lo que corre en `pre-commit`) |
 //! | `package`   | `ci` y, si pasa, build `--release` y bundle (🍎 `target/dist/Cluer.app` + `.dmg`) |
 //! | `bundle`    | Build `--release` y bundle sin `ci` (lo usa el workflow de release, que ya pasó `ci`) |
-//! | `version`   | Sin argumento: el tag de ahora (`vcluler-AAAA-MM-DD-HH.MM.SS`, UTC). Con un tag: lo comprueba e imprime sus formas (`CLAVE=valor`) |
+//! | `version`   | Sin argumento: el tag de ahora (`vcluer-AAAA-MM-DD-HH.MM.SS`, UTC). Con un tag: lo comprueba e imprime sus formas (`CLAVE=valor`) |
 //! | `tag`       | Crea el tag de git de ahora (no lo sube) |
 //! | `hooks`     | Instala los git hooks de `.githooks/` |
 #![allow(clippy::print_stdout, clippy::print_stderr)]

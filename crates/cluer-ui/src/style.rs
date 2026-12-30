@@ -197,6 +197,9 @@ picture.cluer-thumb { border-radius: 4px; border: 1px solid rgba(255, 255, 255, 
 .cluer-tbubble.partial { color: #b4b4be; font-style: italic; }
 .cluer-notice { font-size: 12px; color: #ffb4a9; }
 .cluer-status { font-size: 11px; color: #a0a0aa; }
+button.cluer-update { font-size: 11px; font-weight: 600; padding: 2px 10px; min-height: 0; border-radius: 999px;
+  background: #3b82f6; color: #ffffff; border: none; box-shadow: none; }
+button.cluer-update:hover { background: #2563eb; }
 window.cluer-welcome { background-color: rgb(46, 46, 52); color: #f2f2f2; }
 .cluer-welcome-page { padding: 28px 32px; }
 .cluer-welcome-title { font-size: 22px; font-weight: 700; color: #ffffff; }

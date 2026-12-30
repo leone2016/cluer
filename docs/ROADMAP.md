@@ -339,7 +339,7 @@ primer arranque la app pide (o explica cómo dar) todos los permisos que necesit
 - [x] Info.plist: `NSMicrophoneUsageDescription`, `NSAudioCaptureUsageDescription`, `LSUIElement`, id `app.cluer.Cluer`
 - [x] Hardened runtime + entitlements (`packaging/macos/entitlements.plist`): `device.audio-input` y
       `cs.disable-library-validation` (necesario con firma local; quitar con Developer ID)
-- [x] `.dmg` con acceso directo a Aplicaciones (`target/dist/Cluer-<versión>.dmg`) y firma local (ad-hoc).
+- [x] `.dmg` con acceso directo a Aplicaciones (`target/dist/cluer-<versión>-macos-arm64.dmg`) y firma local (ad-hoc).
       En otro Mac: Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente» la primera vez. Falta probar
       la instalación desde el `.dmg`
 - [x] `LSMinimumSystemVersion` real: lo lee de las librerías del bundle (`otool -l`, `minos`). Antes decía 13.0 y
@@ -361,14 +361,17 @@ primer arranque la app pide (o explica cómo dar) todos los permisos que necesit
 - [ ] Flatpak (runtime GNOME, permisos `--socket=pulseaudio`, portal de captura)
 - [ ] Paquetes `.deb`/`.rpm` con dependencias (`libgtk-4-1`, `pulseaudio-utils`)
 ### Común
-- [x] Versión = fecha y hora UTC del release, tag `vcluler-AAAA-MM-DD-HH.MM.SS` (`xtask/src/version.rs`, con tests:
+- [x] Versión = fecha y hora UTC del release, tag `vcluer-AAAA-MM-DD-HH.MM.SS` (`xtask/src/version.rs`, con tests:
       de ahí salen `CFBundleVersion`, la versión de Windows y la que se ve en Ajustes). `cargo xtask tag` lo crea
-- [x] Workflow de release (`.github/workflows/release.yml`): al subir un tag `vcluler-*`
+- [x] Workflow de release (`.github/workflows/release.yml`): al subir un tag `vcluer-*`
       compila `.dmg`, AppImage e instalador de Windows y crea un release en borrador con `SHA256SUMS` y procedencia.
       ⚠️ Falta la primera ejecución real en GitHub
 - [x] Sin certificados del sistema (`ca-certificates`) Cluer ya no se cae al arrancar: `reqwest::Client::new()`
       hacía panic; ahora la descarga de modelos da un error claro (lo encontró la prueba del AppImage)
-- [ ] Auto-update (crate `self_update` o el updater de cada tienda)
+- [x] Aviso de versión nueva: al abrir y cada 6 h, `cluer-updates` lee el último release **publicado** de GitHub
+      (`/releases/latest`, nunca borradores); si es más nuevo, el pie del panel muestra «⬆ Actualizar a …», que abre
+      la descarga del instalador de ese sistema (lógica y tests en `use_cases/updates.rs`). Contado en «Tus datos»
+- [ ] Actualizar sin pasar por el navegador (descargar, comprobar `SHA256SUMS` e instalar; requiere firmar)
 - [ ] Aviso legal en el onboarding (consentimiento de grabación)
 
 ---

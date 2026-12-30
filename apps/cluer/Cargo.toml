@@ -17,6 +17,7 @@ cluer-llm.workspace = true
 cluer-secrets.workspace = true
 cluer-hotkeys.workspace = true
 cluer-permissions.workspace = true
+cluer-updates.workspace = true
 cluer-ui.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

@@ -15,6 +15,7 @@ default-members = [
     "crates/cluer-secrets",
     "crates/cluer-hotkeys",
     "crates/cluer-permissions",
+    "crates/cluer-updates",
     "apps/cluer-cli",
 ]
 
@@ -37,6 +38,7 @@ cluer-ui          = { path = "crates/cluer-ui" }
 cluer-secrets     = { path = "crates/cluer-secrets" }
 cluer-hotkeys     = { path = "crates/cluer-hotkeys" }
 cluer-permissions = { path = "crates/cluer-permissions" }
+cluer-updates = { path = "crates/cluer-updates" }
 
 # Externos
 thiserror    = "2"

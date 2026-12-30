@@ -1,4 +1,4 @@
-# Arma target\dist\Cluer-windows-x64-setup.exe con GTK 4 dentro.
+# Arma target\dist\cluer-<versión>-windows-x64-setup.exe con GTK 4 dentro.
 #
 # Antes: GTK 4 de gvsbuild descomprimido en $env:GTK_DIR (lo hace el workflow de release) y
 # `cargo xtask bundle` (binario --release con CLUER_VERSION). Necesita Inno Setup 6 (iscc).
@@ -6,7 +6,7 @@
 # Estructura instalada (GTK la busca relativa a bin\):
 #   bin\cluer.exe + DLLs   share\glib-2.0\schemas   share\icons   lib\gdk-pixbuf-2.0   cluer.ico
 param(
-    [Parameter(Mandatory)] [string] $Version,      # el tag (vcluler-...)
+    [Parameter(Mandatory)] [string] $Version,      # el tag (vcluer-...)
     [Parameter(Mandatory)] [string] $WinVersion,   # a.b.c.d (cargo xtask version <tag>)
     [string] $Gtk = $env:GTK_DIR
 )
@@ -57,6 +57,7 @@ $w.Write($bytes)
 
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-& $iscc /Q "/DAppVersion=$Version" "/DWinVersion=$WinVersion" "/DStage=$stage" "/DOutDir=$dist" "$PSScriptRoot\cluer.iss"
+$name = "cluer-$($Version -replace '^vcluer-', '')-windows-x64-setup"
+& $iscc /Q "/DOutName=$name" "/DAppVersion=$Version" "/DWinVersion=$WinVersion" "/DStage=$stage" "/DOutDir=$dist" "$PSScriptRoot\cluer.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }
-Write-Output "→ $dist\Cluer-windows-x64-setup.exe"
+Write-Output "→ $dist\$name.exe"

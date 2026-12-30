@@ -1,18 +1,19 @@
-//! Versión de Cluer: la fecha y hora (UTC) del release, en el tag `vcluler-AAAA-MM-DD-HH.MM.SS`.
+//! Versión de Cluer: la fecha y hora (UTC) del release, en el tag `vcluer-AAAA-MM-DD-HH.MM.SS`.
 //!
 //! Git no admite `:` en un tag, por eso la hora va con puntos. De esa única fecha salen todas las
 //! formas que pide cada sistema:
 //!
 //! | Para                         | Ejemplo                       |
 //! |------------------------------|-------------------------------|
-//! | tag y nombre visible         | `vcluler-2026-12-30-08.30.00` |
+//! | tag y nombre visible         | `vcluer-2026-12-30-08.30.00` |
 //! | macOS `CFBundleShortVersion` | `2026.12.30`                  |
 //! | macOS `CFBundleVersion`      | `20261230.83000`              |
 //! | Windows (4 números ≤ 65535)  | `2026.12.30.830`              |
+//! | nombre de los instaladores   | `cluer-2026-12-30-08.30.00-…` |
 //!
 //! Las formas numéricas crecen con la fecha, así que una versión más nueva siempre es mayor.
 
-const PREFIX: &str = "vcluler-";
+const PREFIX: &str = "vcluer-";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Version {
@@ -38,7 +39,7 @@ fn number(s: &str, len: usize) -> Option<u32> {
 }
 
 impl Version {
-    /// `vcluler-AAAA-MM-DD-HH.MM.SS` → versión, comprobando que la fecha existe.
+    /// `vcluer-AAAA-MM-DD-HH.MM.SS` → versión, comprobando que la fecha existe.
     pub(crate) fn parse(tag: &str) -> Result<Self, String> {
         let bad = || format!("«{tag}» no es un tag de versión: se espera {PREFIX}AAAA-MM-DD-HH.MM.SS (UTC)");
         let rest = tag.strip_prefix(PREFIX).ok_or_else(bad)?;
@@ -98,6 +99,16 @@ impl Version {
         format!("{PREFIX}{year:04}-{month:02}-{day:02}-{hour:02}.{minute:02}.{second:02}")
     }
 
+    /// La versión en los nombres de archivo: el tag sin el prefijo.
+    pub(crate) fn file_version(&self) -> String {
+        self.tag().trim_start_matches(PREFIX).to_owned()
+    }
+
+    /// Nombre de un instalador: `cluer-<versión>-<sistema y arquitectura>.<extensión>`.
+    pub(crate) fn file_name(&self, platform: &str, extension: &str) -> String {
+        format!("cluer-{}-{platform}.{extension}", self.file_version())
+    }
+
     pub(crate) fn mac_short(&self) -> String {
         format!("{}.{}.{}", self.year, self.month, self.day)
     }
@@ -114,8 +125,9 @@ impl Version {
     /// Líneas `CLAVE=valor` para `$GITHUB_ENV` (y para leerlas a mano).
     pub(crate) fn env_lines(&self) -> String {
         format!(
-            "CLUER_VERSION={}\nCLUER_MAC_SHORT={}\nCLUER_MAC_BUILD={}\nCLUER_WIN_VERSION={}\n",
+            "CLUER_VERSION={}\nCLUER_FILE_VERSION={}\nCLUER_MAC_SHORT={}\nCLUER_MAC_BUILD={}\nCLUER_WIN_VERSION={}\n",
             self.tag(),
+            self.file_version(),
             self.mac_short(),
             self.mac_build(),
             self.windows()
@@ -135,56 +147,61 @@ mod tests {
 
     #[test]
     fn tags_round_trip_and_give_every_form() {
-        let v = Version::parse("vcluler-2026-12-30-08.30.05").unwrap();
-        assert_eq!(v.tag(), "vcluler-2026-12-30-08.30.05");
+        let v = Version::parse("vcluer-2026-12-30-08.30.05").unwrap();
+        assert_eq!(v.tag(), "vcluer-2026-12-30-08.30.05");
         assert_eq!(v.mac_short(), "2026.12.30");
         assert_eq!(v.mac_build(), "20261230.83005");
         assert_eq!(v.windows(), "2026.12.30.830");
-        assert!(v.env_lines().contains("CLUER_VERSION=vcluler-2026-12-30-08.30.05\n"));
+        assert!(v.env_lines().contains("CLUER_VERSION=vcluer-2026-12-30-08.30.05\n"));
         assert!(v.env_lines().contains("CLUER_WIN_VERSION=2026.12.30.830\n"));
+        assert!(v.env_lines().contains("CLUER_FILE_VERSION=2026-12-30-08.30.05\n"));
+        assert_eq!(
+            v.file_name("windows-x64-setup", "exe"),
+            "cluer-2026-12-30-08.30.05-windows-x64-setup.exe"
+        );
     }
 
     #[test]
     fn bad_tags_are_refused() {
         for t in [
             "v1.0.0",
-            "vcluler-2026-12-30-08:30:00",
-            "vcluler-2026-12-30",
-            "vcluler-2026-13-01-00.00.00",
-            "vcluler-2026-02-29-00.00.00",
-            "vcluler-2026-04-31-00.00.00",
-            "vcluler-2026-12-30-24.00.00",
-            "vcluler-2026-12-30-08.60.00",
-            "vcluler-2026-12-30-08.30.60",
-            "vcluler-2026-12-3-08.30.00",
-            "vcluler-2026-12-30-08.30.00.1",
-            "vcluler-2026-12-30-1-08.30.00",
-            "vcluler-1999-12-30-08.30.00",
-            "vcluler-2026-12-30-+8.30.00",
+            "vcluer-2026-12-30-08:30:00",
+            "vcluer-2026-12-30",
+            "vcluer-2026-13-01-00.00.00",
+            "vcluer-2026-02-29-00.00.00",
+            "vcluer-2026-04-31-00.00.00",
+            "vcluer-2026-12-30-24.00.00",
+            "vcluer-2026-12-30-08.60.00",
+            "vcluer-2026-12-30-08.30.60",
+            "vcluer-2026-12-3-08.30.00",
+            "vcluer-2026-12-30-08.30.00.1",
+            "vcluer-2026-12-30-1-08.30.00",
+            "vcluer-1999-12-30-08.30.00",
+            "vcluer-2026-12-30-+8.30.00",
         ] {
             assert!(Version::parse(t).is_err(), "{t}");
         }
-        assert!(Version::parse("vcluler-2028-02-29-00.00.00").is_ok(), "bisiesto");
-        assert!(Version::parse("vcluler-2000-02-29-00.00.00").is_ok(), "bisiesto de 400");
-        assert!(Version::parse("vcluler-2100-02-29-00.00.00").is_err(), "no bisiesto de 100");
+        assert!(Version::parse("vcluer-2028-02-29-00.00.00").is_ok(), "bisiesto");
+        assert!(Version::parse("vcluer-2000-02-29-00.00.00").is_ok(), "bisiesto de 400");
+        assert!(Version::parse("vcluer-2100-02-29-00.00.00").is_err(), "no bisiesto de 100");
         assert_eq!(days_in(2026, 12), 31);
     }
 
     #[test]
     fn instants_become_dates() {
-        assert_eq!(Version::at(0).tag(), "vcluler-1970-01-01-00.00.00");
+        assert_eq!(Version::at(0).tag(), "vcluer-1970-01-01-00.00.00");
         // 2026-12-30T08:30:05Z
-        assert_eq!(Version::at(1_798_619_405).tag(), "vcluler-2026-12-30-08.30.05");
+        assert_eq!(Version::at(1_798_619_405).tag(), "vcluer-2026-12-30-08.30.05");
         // 2028-02-29T23:59:59Z
-        assert_eq!(Version::at(1_835_481_599).tag(), "vcluler-2028-02-29-23.59.59");
+        assert_eq!(Version::at(1_835_481_599).tag(), "vcluer-2028-02-29-23.59.59");
         assert!(Version::parse(&now().tag()).is_ok());
     }
 
     #[test]
     fn newer_is_bigger_in_every_numeric_form() {
-        let a = Version::parse("vcluler-2026-12-30-08.30.05").unwrap();
-        let b = Version::parse("vcluler-2026-12-30-09.05.00").unwrap();
-        let c = Version::parse("vcluler-2027-01-01-00.00.00").unwrap();
+        let a = Version::parse("vcluer-2026-12-30-08.30.05").unwrap();
+        let b = Version::parse("vcluer-2026-12-30-09.05.00").unwrap();
+        let c = Version::parse("vcluer-2027-01-01-00.00.00").unwrap();
         let nums = |s: String| s.split('.').map(|p| p.parse::<u64>().unwrap()).collect::<Vec<_>>();
         for (old, new) in [(a, b), (b, c)] {
             assert!(nums(old.mac_build()) < nums(new.mac_build()));

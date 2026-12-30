@@ -1,4 +1,4 @@
-//! `cargo xtask package` en macOS: arma `target/dist/Cluer.app` y `Cluer-<versión>.dmg`.
+//! `cargo xtask package` en macOS: arma `target/dist/Cluer.app` y `cluer-<versión>-macos-arm64.dmg`.
 //!
 //! 1. Copia el binario `--release` y el icono (`packaging/macos/Cluer.icns`).
 //! 2. Escribe `Info.plist` (textos de permisos, `LSUIElement`).
@@ -231,7 +231,12 @@ fn sign(app: &Path, frameworks: &Path, extra: &[PathBuf], entitlements: &Path) -
     run("/usr/bin/codesign", &["--verify", "--strict", path_str(app)?]).map(|_| ())
 }
 
-fn dmg(dist: &Path, app: &Path, version: &str) -> Result<PathBuf, String> {
+/// `arm64` o `x86_64`, como en los nombres de los instaladores.
+fn arch() -> &'static str {
+    if cfg!(target_arch = "aarch64") { "arm64" } else { "x86_64" }
+}
+
+fn dmg(dist: &Path, app: &Path, v: &Version) -> Result<PathBuf, String> {
     let stage = dist.join("dmg");
     if stage.exists() {
         io(&stage, fs::remove_dir_all(&stage))?;
@@ -239,7 +244,7 @@ fn dmg(dist: &Path, app: &Path, version: &str) -> Result<PathBuf, String> {
     io(&stage, fs::create_dir_all(&stage))?;
     run("/usr/bin/ditto", &[path_str(app)?, path_str(&stage.join(APP))?])?;
     io(&stage, std::os::unix::fs::symlink("/Applications", stage.join("Applications")))?;
-    let out = dist.join(format!("Cluer-{version}.dmg"));
+    let out = dist.join(v.file_name(&format!("macos-{}", arch()), "dmg"));
     run(
         "/usr/bin/hdiutil",
         &[
@@ -260,8 +265,6 @@ fn dmg(dist: &Path, app: &Path, version: &str) -> Result<PathBuf, String> {
 
 /// Arma `target/dist/Cluer.app` y el `.dmg`. El binario `--release` ya debe estar compilado.
 pub(crate) fn bundle(root: &Path, v: &Version) -> Result<(), String> {
-    let version = v.tag();
-    let version = version.as_str();
     let dist = root.join("target/dist");
     let app = dist.join(APP);
     if app.exists() {
@@ -291,7 +294,7 @@ pub(crate) fn bundle(root: &Path, v: &Version) -> Result<(), String> {
     let plist = contents.join("Info.plist");
     io(&plist, fs::write(&plist, info_plist(v, &min)))?;
     sign(&app, &frameworks, &[loader], &root.join("packaging/macos/entitlements.plist"))?;
-    let image = dmg(&dist, &app, version)?;
+    let image = dmg(&dist, &app, v)?;
     println!("→ {}\n→ {}", app.display(), image.display());
     println!(
         "  Firma local (sin notarizar): en otro Mac, la primera vez Ajustes del Sistema → Privacidad y \
@@ -317,7 +320,7 @@ mod tests {
 
     #[test]
     fn plist_has_permissions_and_no_dock_icon() {
-        let v = Version::parse("vcluler-2026-12-30-08.30.05").unwrap();
+        let v = Version::parse("vcluer-2026-12-30-08.30.05").unwrap();
         let p = info_plist(&v, "15.0");
         assert!(p.contains("NSMicrophoneUsageDescription") && p.contains("NSAudioCaptureUsageDescription"));
         assert!(p.contains("<key>LSUIElement</key><true/>"));

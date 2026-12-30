@@ -136,6 +136,7 @@ fn main() -> std::process::ExitCode {
         start_mode: config.mode,
         places,
         version: VERSION,
+        updates: Arc::new(cluer_updates::GithubReleases::default()),
     };
 
     cluer_ui::run(deps);

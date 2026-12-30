@@ -1,16 +1,18 @@
-# Al subir un tag vcluler-AAAA-MM-DD-HH.MM.SS (UTC; `cargo xtask tag` lo crea con la hora de
+# Al subir un tag vcluer-AAAA-MM-DD-HH.MM.SS (UTC; `cargo xtask tag` lo crea con la hora de
 # ahora): compila los instaladores de los tres sistemas y crea un release en BORRADOR con ellos y
 # SHA256SUMS. Nunca publica: alguien lo revisa en GitHub y lo publica.
-#   Cluer-macOS-arm64.dmg            cargo xtask bundle (Cluer.app + .dmg, firma local)
-#   Cluer-linux-<arch>.AppImage      packaging/linux/build-appimage.sh
-#   Cluer-windows-x64-setup.exe      packaging/windows/build.ps1 (Inno Setup)
+# Archivos (<v> = el tag sin «vcluer-», p. ej. 2026-12-30-20.02.11; el artefacto de Actions se
+# llama igual que el archivo):
+#   cluer-<v>-macos-arm64.dmg            cargo xtask bundle (Cluer.app + .dmg, firma local)
+#   cluer-<v>-linux-x86_64.AppImage      packaging/linux/build-appimage.sh
+#   cluer-<v>-windows-x64-setup.exe      packaging/windows/build.ps1 (Inno Setup)
 # Sin cuenta de Apple Developer ni certificado de Windows, los instaladores no van firmados:
 # las notas del release explican cómo abrirlos la primera vez.
 name: Release
 
 on:
   push:
-    tags: ["vcluler-*"]
+    tags: ["vcluer-*"]
 
 permissions:
   contents: read
@@ -33,12 +35,13 @@ jobs:
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.v.outputs.CLUER_VERSION }}
+      file: ${{ steps.v.outputs.CLUER_FILE_VERSION }}
       win: ${{ steps.v.outputs.CLUER_WIN_VERSION }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: El tag es vcluler-AAAA-MM-DD-HH.MM.SS
+      - name: El tag es vcluer-AAAA-MM-DD-HH.MM.SS
         id: v
         run: |
           cargo xtask version "$GITHUB_REF_NAME" | grep '^CLUER_' | tee -a "$GITHUB_OUTPUT"
@@ -60,16 +63,14 @@ jobs:
         run: brew install gtk4 pkg-config librsvg
       - name: Cluer.app y .dmg
         run: cargo xtask bundle
-      - name: Nombre del release
+      - name: macOS mínimo
         run: |
-          mkdir -p out
-          cp "target/dist/Cluer-$CLUER_VERSION.dmg" out/Cluer-macOS-arm64.dmg
           /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' target/dist/Cluer.app/Contents/Info.plist \
             | sed 's/^/macOS mínimo: /' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: release-dmg
-          path: out/Cluer-macOS-arm64.dmg
+          name: cluer-${{ needs.version.outputs.file }}-macos-arm64.dmg
+          path: target/dist/cluer-${{ needs.version.outputs.file }}-macos-arm64.dmg
           if-no-files-found: error
           retention-days: 7
 
@@ -98,8 +99,8 @@ jobs:
         run: packaging/linux/build-appimage.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: release-appimage
-          path: target/dist/Cluer-linux-*.AppImage
+          name: cluer-${{ needs.version.outputs.file }}-linux-x86_64.AppImage
+          path: target/dist/cluer-${{ needs.version.outputs.file }}-linux-x86_64.AppImage
           if-no-files-found: error
           retention-days: 7
 
@@ -137,8 +138,8 @@ jobs:
         run: packaging/windows/build.ps1 -Version $env:CLUER_VERSION -WinVersion "${{ needs.version.outputs.win }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: release-windows
-          path: target/dist/Cluer-windows-x64-setup.exe
+          name: cluer-${{ needs.version.outputs.file }}-windows-x64-setup.exe
+          path: target/dist/cluer-${{ needs.version.outputs.file }}-windows-x64-setup.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -159,7 +160,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: release-*
+          pattern: cluer-*
           path: dist
           merge-multiple: true
       - name: Hay al menos un instalador

@@ -53,13 +53,13 @@ Tools: `rustup component add rustfmt clippy llvm-tools-preview` and `cargo insta
 
 ## Versions and releases
 
-A version is the UTC date and time of the release: **`vcluler-YYYY-MM-DD-HH.MM.SS`** (git does not allow
+A version is the UTC date and time of the release: **`vcluer-YYYY-MM-DD-HH.MM.SS`** (git does not allow
 `:` in a tag, so the time uses dots). The app shows it at the bottom of Settings.
 
 ```bash
 cargo xtask version                       # the tag for right now
 cargo xtask tag                           # create that tag locally (does not push it)
-git push origin main vcluler-…            # pushing the tag starts .github/workflows/release.yml
+git push origin main vcluer-…            # pushing the tag starts .github/workflows/release.yml
 ```
 
 The workflow builds the three installers on GitHub's runners and creates a **draft** release with them and
@@ -67,9 +67,9 @@ The workflow builds the three installers on GitHub's runners and creates a **dra
 
 | System | File | Built with |
 |---|---|---|
-| 🍎 macOS (Apple Silicon) | `Cluer-macOS-arm64.dmg` | `cargo xtask bundle` (GTK from Homebrew inside the `.app`) |
-| 🐧 Linux x86_64 | `Cluer-linux-x86_64.AppImage` | `packaging/linux/build-appimage.sh` (linuxdeploy + GTK plugin), on Ubuntu 24.04 |
-| 🪟 Windows x64 | `Cluer-windows-x64-setup.exe` | `packaging/windows/build.ps1` (GTK from gvsbuild + Inno Setup) |
+| 🍎 macOS (Apple Silicon) | `cluer-<v>-macos-arm64.dmg` | `cargo xtask bundle` (GTK from Homebrew inside the `.app`) |
+| 🐧 Linux x86_64 | `cluer-<v>-linux-x86_64.AppImage` | `packaging/linux/build-appimage.sh` (linuxdeploy + GTK plugin), on Ubuntu 24.04 |
+| 🪟 Windows x64 | `cluer-<v>-windows-x64-setup.exe` | `packaging/windows/build.ps1` (GTK from gvsbuild + Inno Setup) |
 
 None of them is signed yet (no Apple Developer ID, no Windows certificate). The release notes
 (`packaging/release-notes.md`) explain how to open them the first time.
@@ -83,7 +83,7 @@ The build is the same on all three systems (`cargo xtask …`); only the way GTK
 brew install gtk4 pkg-config librsvg     # audio is native (cpal), no extra programs
 CLUER_WITH_GTK=1 cargo xtask ci          # checks that everything builds and the tests pass
 RUST_LOG=info cargo run -p cluer         # opens Cluer
-CLUER_WITH_GTK=1 cargo xtask package     # target/dist/Cluer.app + Cluer-<version>.dmg
+CLUER_WITH_GTK=1 cargo xtask package     # target/dist/Cluer.app + cluer-<version>-macos-arm64.dmg
 ```
 Permissions (for Terminal/iTerm while developing): Microphone, Screen Recording and System Audio Recording.
 Installed from the `.dmg`, Cluer.app asks for its own. The signature is local (not notarized): on another Mac,

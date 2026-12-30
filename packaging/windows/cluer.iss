@@ -5,6 +5,9 @@
 #ifndef AppVersion
   #define AppVersion "dev"
 #endif
+#ifndef OutName
+  #define OutName "cluer-dev-windows-x64-setup"
+#endif
 #ifndef WinVersion
   #define WinVersion "0.0.0.0"
 #endif
@@ -17,7 +20,7 @@ AppVersion={#AppVersion}
 AppVerName=Cluer {#AppVersion}
 VersionInfoVersion={#WinVersion}
 AppPublisher=Cluer
-AppPublisherURL=https://github.com/leone2016/cluler
+AppPublisherURL=https://github.com/leone2016/cluer
 DefaultDirName={autopf}\Cluer
 DefaultGroupName=Cluer
 DisableProgramGroupPage=yes
@@ -26,7 +29,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutDir}
-OutputBaseFilename=Cluer-windows-x64-setup
+OutputBaseFilename={#OutName}
 SetupIconFile={#Stage}\cluer.ico
 UninstallDisplayIcon={app}\cluer.ico
 Compression=lzma2/max

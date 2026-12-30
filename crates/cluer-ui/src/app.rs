@@ -48,6 +48,8 @@ mod hotkeys;
 mod local_models;
 mod modes;
 mod settings;
+mod updates;
+pub(crate) use updates::UpdateMsg;
 mod welcome;
 
 use history::HistoryState;
@@ -91,6 +93,8 @@ pub struct AppDeps {
     pub places: DataPlaces,
     /// Versión de esta compilación (se ve en Ajustes).
     pub version: &'static str,
+    /// Último release publicado (botón «Actualizar»).
+    pub updates: Arc<dyn cluer_domain::ports::UpdateSource>,
 }
 
 /// Qué muestra el panel bajo la barra.
@@ -166,10 +170,14 @@ pub struct AppModel {
     assistant: String,
     /// Introducción de la primera vez (ventana aparte).
     welcome: welcome::WelcomeState,
+    /// Versión nueva disponible (botón en el pie).
+    update: Option<cluer_application::use_cases::updates::Update>,
 }
 
 #[derive(Debug)]
 pub enum AppMsg {
+    /// Versión nueva: comprobar, resultado y abrir la descarga.
+    Update(updates::UpdateMsg),
     /// La ventana ya tiene superficie nativa: aplicar ocultación.
     Mapped,
     ToggleSession,
@@ -313,6 +321,7 @@ impl SimpleComponent for AppModel {
             viewer: None,
             assistant: String::new(),
             welcome: welcome::WelcomeState::default(),
+            update: None,
         };
         let mut model = model;
         pointer_watch::watch(&window, &widgets.frame, model.deps.cloak.clone(), &model.pass);
@@ -328,11 +337,13 @@ impl SimpleComponent for AppModel {
         model.keys.overrides = saved.as_ref().map(|c| c.hotkeys.clone()).unwrap_or_default();
         model.welcome.flow = saved.as_ref().is_none_or(|c| !c.onboarded).then(Default::default);
         model.apply_shortcuts(&sender);
+        Self::schedule_update_checks(&sender);
         ComponentParts { model, widgets }
     }
 
     fn update(&mut self, msg: AppMsg, sender: ComponentSender<Self>) {
         match msg {
+            AppMsg::Update(m) => self.on_update(m, &sender),
             AppMsg::Mapped => {
                 self.apply_cloak();
                 self.refresh_permissions();
@@ -426,7 +437,7 @@ impl SimpleComponent for AppModel {
         self.draw_bar(w);
         let transcript = self.view == PanelView::Transcript;
         let page = self.view != PanelView::Answer;
-        let has_content = page || !self.chat.is_empty() || !self.notice.is_empty();
+        let has_content = page || !self.chat.is_empty() || !self.notice.is_empty() || self.update.is_some();
         let (show, fold) = overlay::panel_state(self.flags.panel_closed, has_content);
         w.content.set_visible(show);
         w.back_btn.set_visible(fold.is_some());
@@ -495,6 +506,7 @@ impl SimpleComponent for AppModel {
         w.notice.set_visible(!self.notice.is_empty());
         w.notice.set_label(&self.notice);
         w.status.set_label(&format!("Modo: {} · {}{}", self.mode_name(), self.status, self.assistant));
+        self.draw_update(w);
     }
 }
 

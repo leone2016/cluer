@@ -76,6 +76,8 @@ pub struct AppWidgets {
     pub(crate) transcript_scroll: gtk::ScrolledWindow,
     pub(crate) notice: gtk::Label,
     pub(crate) status: gtk::Label,
+    /// «Actualizar a …», solo si hay una versión nueva.
+    pub(crate) update_btn: gtk::Button,
     /// Últimos íconos puestos, para no recrear texturas en cada actualización.
     pub(crate) drawn: Drawn,
     /// Contenedor de la última respuesta y qué se dibujó en él.
@@ -391,7 +393,19 @@ pub(crate) fn build(
     content.append(&header);
     content.append(&stack);
     content.append(&notice);
-    content.append(&status);
+    let update_btn = gtk::Button::builder()
+        .css_classes(["cluer-update"])
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    {
+        let s = sender.clone();
+        update_btn.connect_clicked(move |_| s.input(AppMsg::Update(crate::app::UpdateMsg::Open)));
+    }
+    let footer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).build();
+    footer.append(&status);
+    footer.append(&update_btn);
+    content.append(&footer);
 
     let bottom = bottom_row(mode_names, mode, sender);
 
@@ -487,6 +501,7 @@ pub(crate) fn build(
         transcript_scroll,
         notice,
         status,
+        update_btn,
         drawn: Drawn::default(),
         chat: ChatDrawn::default(),
     }

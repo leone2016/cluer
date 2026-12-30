@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Arma target/dist/Cluer-linux-<arch>.AppImage con GTK 4 dentro (linuxdeploy + su plugin de GTK).
+# Arma target/dist/cluer-<versión>-linux-<arch>.AppImage con GTK 4 dentro (linuxdeploy + su plugin de GTK).
 #
 # Antes: `cargo xtask bundle` (o `cargo build --release -p cluer` con CLUER_VERSION).
 # Necesita: libgtk-4-dev, librsvg2-dev (y librsvg2-bin para el icono), file, curl.
@@ -11,6 +11,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 arch="$(uname -m)"
 version="${CLUER_VERSION:-dev}"
+file_version="${version#vcluer-}"
 work="$root/target/appimage"
 dist="$root/target/dist"
 
@@ -54,6 +55,6 @@ export PATH="$work:$PATH"
   --plugin gtk \
   --output appimage
 
-out="$dist/Cluer-linux-$arch.AppImage"
+out="$dist/cluer-$file_version-linux-$arch.AppImage"
 mv Cluer-*"$arch".AppImage "$out"
 echo "→ $out"

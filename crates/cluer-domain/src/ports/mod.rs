@@ -14,6 +14,7 @@ pub mod screen;
 pub mod secrets;
 pub mod storage;
 pub mod stt;
+pub mod updates;
 
 pub use audio::{AudioSource, AudioStream};
 pub use cloak::{Area, CloakCapabilities, CloakFeature, RawWindow, Support, WindowCloak, WindowRef};
@@ -27,3 +28,4 @@ pub use screen::ScreenCapturer;
 pub use secrets::SecretStore;
 pub use storage::{CaptureStore, ModeRepository, SessionRepository};
 pub use stt::{AudioSink, SpeechToText, SttProvider, SttSession, SttSettings, TranscriptStream};
+pub use updates::{Release, ReleaseAsset, UpdateSource};

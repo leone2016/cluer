@@ -196,6 +196,14 @@ pub fn data_lines(
             ),
             stays_here: true,
         },
+        DataLine {
+            title: "Versiones nuevas",
+            text:
+                "Al abrir y cada 6 horas, Cluer pregunta a GitHub cuál es la última versión. No envía nada \
+                   tuyo; si hay una nueva, aparece «Actualizar» y descargarla la decides tú."
+                    .into(),
+            stays_here: true,
+        },
     ]
 }
 
@@ -269,7 +277,8 @@ mod tests {
         let cloud = info("DeepSeek", ProviderKind::Cloud, true);
         let soniox = info("Soniox", ProviderKind::Cloud, true);
         let lines = data_lines(Some(&cloud), Some(&soniox), true, &places);
-        assert_eq!(lines.len(), 5);
+        assert_eq!(lines.len(), 6);
+        assert!(lines[5].text.contains("GitHub") && lines[5].text.contains("No envía nada"));
         assert!(lines[0].text.contains("se envían a DeepSeek") && !lines[0].stays_here);
         assert!(
             lines[1].text.contains("en directo a Soniox") && lines[1].text.contains("nunca guarda el audio")
