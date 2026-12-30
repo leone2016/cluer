@@ -13,8 +13,8 @@ use relm4::{ComponentSender, gtk::prelude::*};
 
 use super::{AppModel, AppMsg, PanelView};
 use crate::{
+    settings_view::SettingsWidgets,
     settings_view::{self, Family, FamilyWidgets, SettingsMsg},
-    view::AppWidgets,
 };
 
 /// Estado de una familia (asistente o transcripción).
@@ -417,6 +417,7 @@ impl AppModel {
             mode: self.deps.modes.get(self.mode_idx).map(|m| m.id.0.clone()),
             save_captures: self.settings.save_captures,
             hotkeys: self.keys.overrides.clone(),
+            onboarded: self.welcome.flow.is_none(),
         };
         self.deps.config.save(&config)
     }
@@ -463,9 +464,14 @@ impl AppModel {
         fw.form_note.set_label(&fs.form_note);
     }
 
-    pub(super) fn draw_settings(&self, w: &mut AppWidgets, sender: &ComponentSender<Self>) {
+    /// Dibuja unos ajustes: los del panel o los de la ventana de introducción (`in_welcome`).
+    pub(super) fn draw_settings(
+        &self,
+        sw: &mut SettingsWidgets,
+        in_welcome: bool,
+        sender: &ComponentSender<Self>,
+    ) {
         let st = &self.settings;
-        let sw = &mut w.settings;
         if sw.filled != st.rev {
             for (fs, fw) in [(&st.llm, &sw.llm), (&st.stt, &sw.stt)] {
                 let names: Vec<String> = fs.providers.iter().map(|p| p.name.to_owned()).collect();
@@ -480,6 +486,8 @@ impl AppModel {
         self.draw_family(Family::Llm, &mut sw.llm, sender);
         self.draw_family(Family::Stt, &mut sw.stt, sender);
         self.draw_local(sw, sender);
+        sw.welcome_back.set_visible(in_welcome);
+        sw.welcome_again.set_visible(!in_welcome);
         sw.note.set_label(&st.note);
     }
 }

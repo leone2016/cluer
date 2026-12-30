@@ -53,6 +53,7 @@ pub struct AppWidgets {
     /// Filas de permisos ya dibujadas.
     pub(crate) perm_drawn: Vec<PermissionRow>,
     pub(crate) settings: SettingsWidgets,
+    pub(crate) welcome: crate::welcome_view::WelcomeWidgets,
     pub(crate) history_bar: gtk::Box,
     /// Visor de capturas en grande.
     pub(crate) image_pic: gtk::Picture,
@@ -372,6 +373,7 @@ pub(crate) fn build(
     stack.add_named(&scroller(&modes_box), Some("modes"));
     let (image_page, image_pic) = captures_view::viewer(sender);
     stack.add_named(&image_page, Some("image"));
+    let welcome = crate::welcome_view::build_window(sender);
 
     let notice = panel_label(&["cluer-notice"]);
     let status = gtk::Label::builder()
@@ -460,6 +462,7 @@ pub(crate) fn build(
         perm_box,
         perm_drawn: vec![],
         settings,
+        welcome,
         history_bar,
         image_pic,
         history_box,

@@ -18,6 +18,14 @@ struct File {
     history: History,
     /// `[shortcuts]`: id de la acción → teclas (`""` = desactivado). Solo los cambiados.
     shortcuts: BTreeMap<String, String>,
+    welcome: Welcome,
+}
+
+/// `[welcome]`: la introducción de la primera vez.
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+struct Welcome {
+    done: bool,
 }
 
 /// `[history]`.
@@ -75,6 +83,7 @@ impl From<&AppConfig> for File {
             },
             history: History { save_captures: c.save_captures },
             shortcuts: c.hotkeys.iter().map(|b| (b.action.id().to_owned(), b.keys.clone())).collect(),
+            welcome: Welcome { done: c.onboarded },
         }
     }
 }
@@ -101,6 +110,7 @@ impl From<File> for AppConfig {
                     HotkeyAction::from_id(&id).map(|action| HotkeyBinding { action, keys })
                 })
                 .collect(),
+            onboarded: f.welcome.done,
         }
     }
 }
@@ -184,6 +194,7 @@ mod tests {
                 HotkeyBinding { action: HotkeyAction::Ask, keys: "Alt+CmdOrCtrl+Enter".into() },
                 HotkeyBinding { action: HotkeyAction::NewChat, keys: String::new() },
             ],
+            onboarded: true,
         };
         s.save(&c).unwrap();
         assert_eq!(s.load().unwrap(), c);
@@ -192,6 +203,7 @@ mod tests {
         assert!(text.contains("[[assistant.saved]]"));
         assert!(text.contains("save_captures = false"));
         assert!(text.contains("[shortcuts]") && text.contains("new_chat = \"\""));
+        assert!(text.contains("[welcome]") && text.contains("done = true"));
         assert!(!text.to_lowercase().contains("api"));
         assert!(s.location().ends_with("config.toml"));
     }
@@ -203,6 +215,7 @@ mod tests {
         std::fs::write(&s.path, "[assistant]\nmodel = \"m\"\n").unwrap();
         let c = s.load().unwrap();
         assert_eq!(c.llm.model.as_deref(), Some("m"));
+        assert!(!c.onboarded, "un archivo sin [welcome] muestra la introducción");
         assert_eq!(c.stt, SttSettings::default());
         assert!(c.save_captures, "sin [history], las capturas se guardan");
         std::fs::write(&s.path, "[shortcuts]\nask = \"Alt+KeyA\"\nfuture_action = \"Alt+KeyB\"\n").unwrap();

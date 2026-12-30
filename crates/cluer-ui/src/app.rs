@@ -4,6 +4,7 @@ use cluer_application::{
     AutoSuggest, LiveTranscript, LlmCatalog, QuickAction, SessionController, SttCatalog, metered,
     start_transcription,
     use_cases::{
+        onboarding::DataPlaces,
         overlay::{self, FoldButton},
         permissions::{self, PermissionRow},
         session::{STT_SAMPLE_RATE, SessionError},
@@ -38,6 +39,7 @@ use crate::{
     shortcuts_view::ShortcutsMsg,
     style, transcript_view,
     view::{self, AppWidgets, Drawn, set_class},
+    welcome_view::WelcomeMsg,
 };
 
 mod captures;
@@ -46,6 +48,7 @@ mod hotkeys;
 mod local_models;
 mod modes;
 mod settings;
+mod welcome;
 
 use history::HistoryState;
 use hotkeys::ShortcutsState;
@@ -84,6 +87,8 @@ pub struct AppDeps {
     pub start_mode: Option<String>,
     /// Atajos de teclado globales.
     pub hotkeys: Box<dyn GlobalHotkeys>,
+    /// Dónde se guarda cada cosa (para la introducción).
+    pub places: DataPlaces,
 }
 
 /// Qué muestra el panel bajo la barra.
@@ -157,6 +162,8 @@ pub struct AppModel {
     viewer: Option<(gdk::Texture, PanelView)>,
     /// Proveedor y modelo de la última pregunta, para el pie del panel.
     assistant: String,
+    /// Introducción de la primera vez (ventana aparte).
+    welcome: welcome::WelcomeState,
 }
 
 #[derive(Debug)]
@@ -196,6 +203,8 @@ pub enum AppMsg {
     Shortcuts(ShortcutsMsg),
     /// Acciones del editor de modos.
     Modes(ModesMsg),
+    /// La introducción de la primera vez.
+    Welcome(WelcomeMsg),
     /// Fin del click-through con tiempo (cuando no hay atajo global).
     EndClickThrough,
     /// Vaciar la conversación con el asistente.
@@ -301,6 +310,7 @@ impl SimpleComponent for AppModel {
             session_captures: vec![],
             viewer: None,
             assistant: String::new(),
+            welcome: welcome::WelcomeState::default(),
         };
         let mut model = model;
         pointer_watch::watch(&window, &widgets.frame, model.deps.cloak.clone(), &model.pass);
@@ -314,6 +324,7 @@ impl SimpleComponent for AppModel {
         );
         model.settings.save_captures = saved.as_ref().is_none_or(|c| c.save_captures);
         model.keys.overrides = saved.as_ref().map(|c| c.hotkeys.clone()).unwrap_or_default();
+        model.welcome.flow = saved.as_ref().is_none_or(|c| !c.onboarded).then(Default::default);
         model.apply_shortcuts(&sender);
         ComponentParts { model, widgets }
     }
@@ -323,7 +334,9 @@ impl SimpleComponent for AppModel {
             AppMsg::Mapped => {
                 self.apply_cloak();
                 self.refresh_permissions();
-                if permissions::needs_attention(&self.perm_rows) {
+                if self.welcome.flow.is_some() {
+                    self.on_welcome(WelcomeMsg::Resume);
+                } else if permissions::needs_attention(&self.perm_rows) {
                     self.view = PanelView::Permissions;
                 }
             }
@@ -387,6 +400,7 @@ impl SimpleComponent for AppModel {
             AppMsg::Hotkey(a) => self.on_hotkey(a, &sender),
             AppMsg::Shortcuts(m) => self.on_shortcuts(m, &sender),
             AppMsg::Modes(m) => self.on_modes(m),
+            AppMsg::Welcome(m) => self.on_welcome(m),
             AppMsg::EndClickThrough => self.set_click_through(false, &sender),
             AppMsg::NewChat => {
                 if !self.answering {
@@ -447,7 +461,7 @@ impl SimpleComponent for AppModel {
             PanelView::Answer | PanelView::Permissions => "PERMISOS",
         });
         if self.view == PanelView::Settings {
-            self.draw_settings(w, &sender);
+            self.draw_settings(&mut w.settings, false, &sender);
         }
         if self.view == PanelView::History {
             self.draw_history(w, &sender);
@@ -455,6 +469,7 @@ impl SimpleComponent for AppModel {
         if self.view == PanelView::Image {
             self.draw_viewer(w);
         }
+        self.draw_welcome(&mut w.welcome, &sender);
         self.draw_shortcuts(w, &sender);
         self.draw_modes(w, &sender);
         w.levels.set_visible(transcript && self.running);

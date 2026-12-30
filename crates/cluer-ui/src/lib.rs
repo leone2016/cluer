@@ -19,6 +19,7 @@ mod shortcuts_view;
 mod style;
 mod transcript_view;
 mod view;
+mod welcome_view;
 
 pub use app::{AppDeps, AppModel, WINDOW_TITLE};
 

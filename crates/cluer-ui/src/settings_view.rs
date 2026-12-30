@@ -9,7 +9,10 @@ use relm4::{
     gtk::{self, prelude::*},
 };
 
-use crate::app::{AppModel, AppMsg};
+use crate::{
+    app::{AppModel, AppMsg},
+    welcome_view::WelcomeMsg,
+};
 
 /// A qué familia de proveedores se refiere un control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +75,8 @@ pub(crate) struct FamilyWidgets {
 
 #[derive(Debug)]
 pub(crate) struct SettingsWidgets {
+    pub(crate) welcome_back: gtk::Button,
+    pub(crate) welcome_again: gtk::Box,
     pub(crate) llm: FamilyWidgets,
     pub(crate) stt: FamilyWidgets,
     /// «Modelos en este equipo»: filas, aviso y versión dibujada.
@@ -269,7 +274,20 @@ fn family_block(into: &gtk::Box, family: Family, sender: &ComponentSender<AppMod
 }
 
 /// Crea la página dentro de `into` y conecta sus señales.
+/// Botón que manda un mensaje de la introducción.
+fn welcome_button(label: &str, msg: WelcomeMsg, sender: &ComponentSender<AppModel>) -> gtk::Button {
+    let b = pill(label);
+    b.set_halign(gtk::Align::Start);
+    let s = sender.clone();
+    b.connect_clicked(move |_| s.input(AppMsg::Welcome(msg)));
+    b
+}
+
 pub(crate) fn build(into: &gtk::Box, sender: &ComponentSender<AppModel>) -> SettingsWidgets {
+    // Solo se ve si se llegó aquí desde la introducción.
+    let welcome_back = welcome_button("← Volver a la introducción", WelcomeMsg::Resume, sender);
+    welcome_back.add_css_class("cluer-primary");
+    into.append(&welcome_back);
     into.append(&section("ASISTENTE"));
     let llm = family_block(into, Family::Llm, sender);
 
@@ -313,7 +331,13 @@ pub(crate) fn build(into: &gtk::Box, sender: &ComponentSender<AppModel>) -> Sett
     into.append(&note);
     let location = small("", "cluer-status");
     into.append(&location);
+    let welcome_again = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    welcome_again.append(&section("INTRODUCCIÓN"));
+    welcome_again.append(&welcome_button("Ver otra vez la introducción", WelcomeMsg::Start, sender));
+    into.append(&welcome_again);
     SettingsWidgets {
+        welcome_back,
+        welcome_again,
         llm,
         stt,
         local_rows,

@@ -197,6 +197,11 @@ picture.cluer-thumb { border-radius: 4px; border: 1px solid rgba(255, 255, 255, 
 .cluer-tbubble.partial { color: #b4b4be; font-style: italic; }
 .cluer-notice { font-size: 12px; color: #ffb4a9; }
 .cluer-status { font-size: 11px; color: #a0a0aa; }
+window.cluer-welcome { background-color: rgb(46, 46, 52); color: #f2f2f2; }
+.cluer-welcome-page { padding: 28px 32px; }
+.cluer-welcome-title { font-size: 22px; font-weight: 700; color: #ffffff; }
+.cluer-welcome-text { font-size: 13px; color: #e6e6ea; }
+button.cluer-pill.cluer-quiet { background-color: transparent; color: #c8c8d0; }
 scrolledwindow.cluer-scroll { background: transparent; }
 ";
 

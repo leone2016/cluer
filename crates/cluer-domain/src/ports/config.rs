@@ -29,6 +29,8 @@ pub struct AppConfig {
     pub save_captures: bool,
     /// Atajos cambiados por la persona (los demás, de fábrica). Teclas vacías = desactivado.
     pub hotkeys: Vec<HotkeyBinding>,
+    /// Ya se vio (o se saltó) la introducción de la primera vez.
+    pub onboarded: bool,
 }
 
 impl Default for AppConfig {
@@ -41,6 +43,7 @@ impl Default for AppConfig {
             mode: None,
             save_captures: true,
             hotkeys: vec![],
+            onboarded: false,
         }
     }
 }

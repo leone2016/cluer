@@ -270,6 +270,13 @@ desarrollo, la terminal; empaquetado, `Cluer.app`).
       «+ Añadir modelo» con API key y **modelos buscados en la web** (DeepSeek/OpenRouter `/models`, Gemini API
       propia, Soniox solo tiempo real), elegir el predeterminado y **saldo/consumo** (DeepSeek saldo, OpenRouter
       gasto y límite de la clave, Soniox gastado este mes; Gemini no lo publica). Falta probarlo en el Mac.
+- [x] Introducción de la primera vez (como el onboarding de Freefall), en una **ventana propia** «Bienvenida a
+      Cluer» (normal, sin las barras del overlay; el overlay se esconde hasta terminar; cerrarla = «Saltar»), 5 pasos: qué es Cluer,
+      **tus datos** (a quién llega cada dato con la configuración actual y dónde se guarda: historial, capturas,
+      ajustes, modelos y API keys en el llavero), permisos, asistente (nube / Ollama) y transcripción (Soniox /
+      modelos locales), con «Configurar» que abre Ajustes en la misma ventana y «← Volver a la introducción». «Saltar» nunca pasa de
+      largo «Tus datos». Se recuerda en `config.toml` (`[welcome] done`) y se puede volver a ver desde Ajustes.
+      Lógica y textos en `cluer-application::use_cases::onboarding` (con tests). ⚠️ Falta probarla en el Mac
 - [x] La CLI avisa si falta un permiso y cómo darlo: `cluer-cli permisos` (estado, por qué y dónde darlo) y aviso previo en `stt probar` (micrófono) y `llm preguntar` (pantalla)
 
 - [x] Capturas en el historial: la captura que se manda al preguntar se guarda en WebP (calidad 80) en

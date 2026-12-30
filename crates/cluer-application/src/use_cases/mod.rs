@@ -4,6 +4,7 @@ mod echo;
 pub mod history;
 pub mod live_transcript;
 pub mod modes;
+pub mod onboarding;
 pub mod overlay;
 pub mod permissions;
 pub mod quick;

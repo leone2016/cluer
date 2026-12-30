@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use cluer_application::{LlmCatalog, SessionController, SttCatalog};
+use cluer_application::{
+    LlmCatalog, SessionController, SttCatalog,
+    use_cases::onboarding::{DataPlaces, secrets_place},
+};
 use cluer_domain::ports::{AppConfig, ConfigStore, ModeRepository};
 use cluer_secrets::KeyringSecretStore;
 use cluer_storage::{FileCaptureStore, InMemoryStore, SqliteSessionStore, TomlConfigStore, TomlModeStore};
@@ -75,8 +78,10 @@ fn main() -> std::process::ExitCode {
     });
 
     // Historial de sesiones. Si la base no abre, se sigue sin guardar (avisado en el log).
+    let mut history_place = "(no se guarda: la base no abrió)".to_owned();
     let sessions: Box<dyn cluer_domain::ports::SessionRepository> = match SqliteSessionStore::platform() {
         Ok(db) => {
+            history_place = db.location();
             tracing::info!(path = %db.location(), "historial de sesiones");
             Box::new(db)
         }
@@ -92,6 +97,14 @@ fn main() -> std::process::ExitCode {
         FileCaptureStore::at(std::env::temp_dir().join("cluer-captures"))
     });
 
+    let places = DataPlaces {
+        config: config_store.location(),
+        history: history_place,
+        captures: captures.location().display().to_string(),
+        models: cluer_stt::local_models::default_dir()
+            .map_or_else(|| "(sin carpeta de datos)".into(), |d| d.display().to_string()),
+        secrets: secrets_place(std::env::consts::OS).to_owned(),
+    };
     let deps = AppDeps {
         cloak,
         screen: cluer_screen::platform_capturer(),
@@ -109,6 +122,7 @@ fn main() -> std::process::ExitCode {
         sessions,
         captures: Arc::new(captures),
         start_mode: config.mode,
+        places,
     };
 
     cluer_ui::run(deps);
