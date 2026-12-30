@@ -67,9 +67,9 @@ El micrófono es nativo (`cpal`), sin programas extra. La primera vez macOS pedi
 - **Cluer no trae modelos**, para seguir siendo ligero. Se descargan en Ajustes → «Modelos en este equipo» a
   `<datos>/cluer/models/<carpeta>` (macOS: `~/Library/Application Support/cluer/models/`), y solo se usan de ahí.
 - Catálogo (`local/models.rs`): repositorio de Hugging Face, **revisión fija** (y anteriores de respaldo, porque los
-  repos reescriben su historia), y **tamaño + SHA-256** de cada archivo. Datos tomados de Freefall.
+  repos reescriben su historia), y **tamaño + SHA-256** de cada archivo.
 - Descarga (`local/download.rs`): cada archivo va a `<nombre>.part` y solo toma su nombre si el hash cuadra; una
-  descarga cortada nunca cuenta como instalada. Antes de ir a la red se **copia** de Freefall o Handy si tienen el
+  descarga cortada nunca cuenta como instalada. Antes de ir a la red se **copia** de Handy si tiene el
   mismo archivo (comprobando el hash); esas carpetas no se tocan nunca.
 - Todos van sobre ONNX Runtime **en la CPU** (va dentro del binario, con `parakeet-rs`). Las sesiones propias
   (`local/onnx.rs`) piden `PreferCPU`: si no, `ort` registra CoreML en macOS, que no admite tensores vacíos
@@ -84,7 +84,7 @@ El micrófono es nativo (`cpal`), sin programas extra. La primera vez macOS pedi
 
 - Canary traduce lo que no está en su idioma fijo (oye inglés y escribe español si el idioma es `es`), y a veces
   devuelve vacío en frases sintéticas; `onnx-asr` hace lo mismo con los mismos archivos.
-- Whisper usa los pesos **q4** de `onnx-community` (no los uint8 de Freefall): menos peso, igual de bien.
+- Whisper usa los pesos **q4** de `onnx-community` (no los uint8): menos peso, igual de bien.
   Mira siempre 30 s de audio (`mel.rs`), así que cada parcial cuesta lo mismo que una frase entera.
 - No transcriben en streaming. `segmenter.rs` detecta la voz por energía (umbral que sigue al ruido de fondo),
   re-transcribe lo dicho cada poco (parcial, según el modelo) y cierra la frase tras **0,7 s** de pausa o a los

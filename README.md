@@ -43,12 +43,36 @@ cargo xtask hooks               # once: enables pre-commit / pre-push
 cargo xtask quick               # fmt + lint + file size + architecture
 cargo xtask ci                  # quick + tests with ≥ 90 % coverage  ← before every delivery
 cargo xtask package             # ci and, if it passes, build --release (+ 🍎 Cluer.app and .dmg in target/dist)
+cargo xtask bundle              # the same without ci (what the release workflow runs)
 cargo test -p cluer-application # a single crate
 cargo run -p cluer              # the full app (needs GTK4 installed)
 RUST_LOG=debug cargo run -p cluer
 ```
 
 Tools: `rustup component add rustfmt clippy llvm-tools-preview` and `cargo install cargo-llvm-cov`.
+
+## Versions and releases
+
+A version is the UTC date and time of the release: **`vcluler-YYYY-MM-DD-HH.MM.SS`** (git does not allow
+`:` in a tag, so the time uses dots). The app shows it at the bottom of Settings.
+
+```bash
+cargo xtask version                       # the tag for right now
+cargo xtask tag                           # create that tag locally (does not push it)
+git push origin main vcluler-…            # pushing the tag starts .github/workflows/release.yml
+```
+
+The workflow builds the three installers on GitHub's runners and creates a **draft** release with them and
+`SHA256SUMS`; it never publishes. Review it on GitHub and publish it by hand.
+
+| System | File | Built with |
+|---|---|---|
+| 🍎 macOS (Apple Silicon) | `Cluer-macOS-arm64.dmg` | `cargo xtask bundle` (GTK from Homebrew inside the `.app`) |
+| 🐧 Linux x86_64 | `Cluer-linux-x86_64.AppImage` | `packaging/linux/build-appimage.sh` (linuxdeploy + GTK plugin), on Ubuntu 24.04 |
+| 🪟 Windows x64 | `Cluer-windows-x64-setup.exe` | `packaging/windows/build.ps1` (GTK from gvsbuild + Inno Setup) |
+
+None of them is signed yet (no Apple Developer ID, no Windows certificate). The release notes
+(`packaging/release-notes.md`) explain how to open them the first time.
 
 ## Setup per platform (development)
 
@@ -63,7 +87,8 @@ CLUER_WITH_GTK=1 cargo xtask package     # target/dist/Cluer.app + Cluer-<versio
 ```
 Permissions (for Terminal/iTerm while developing): Microphone, Screen Recording and System Audio Recording.
 Installed from the `.dmg`, Cluer.app asks for its own. The signature is local (not notarized): on another Mac,
-right-click → Open the first time.
+the first time, System Settings → Privacy & Security → «Open Anyway». The `.dmg` needs the macOS version the
+Homebrew libraries were built for (the bundle reads it from them into `LSMinimumSystemVersion`).
 
 ### 🐧 Linux
 **1. Rust and dependencies** (once):

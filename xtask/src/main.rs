@@ -11,6 +11,9 @@
 //! | `ci`        | Todo lo anterior en orden (lo que corre en CI y en `pre-push`) |
 //! | `quick`     | fmt + lint + size + arch (lo que corre en `pre-commit`) |
 //! | `package`   | `ci` y, si pasa, build `--release` y bundle (🍎 `target/dist/Cluer.app` + `.dmg`) |
+//! | `bundle`    | Build `--release` y bundle sin `ci` (lo usa el workflow de release, que ya pasó `ci`) |
+//! | `version`   | Sin argumento: el tag de ahora (`vcluler-AAAA-MM-DD-HH.MM.SS`, UTC). Con un tag: lo comprueba e imprime sus formas (`CLAVE=valor`) |
+//! | `tag`       | Crea el tag de git de ahora (no lo sube) |
 //! | `hooks`     | Instala los git hooks de `.githooks/` |
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
@@ -20,6 +23,7 @@ mod bundle_macos;
 mod limits;
 mod run;
 mod size;
+mod version;
 
 use std::process::ExitCode;
 
@@ -35,9 +39,14 @@ fn main() -> ExitCode {
         "quick" => quick(),
         "ci" => ci(),
         "package" => ci().and_then(|()| run::package()),
+        "bundle" => run::package(),
+        "version" => print_version(std::env::args().nth(2).as_deref()),
+        "tag" => run::tag(&version::now()),
         "hooks" => run::install_hooks(),
         _ => {
-            println!("uso: cargo xtask <fmt|lint|size|arch|test|coverage|quick|ci|package|hooks>");
+            println!(
+                "uso: cargo xtask <fmt|lint|size|arch|test|coverage|quick|ci|package|bundle|version|tag|hooks>"
+            );
             return ExitCode::from(2);
         }
     };
@@ -51,6 +60,14 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn print_version(tag: Option<&str>) -> Result<(), String> {
+    match tag {
+        None => println!("{}", version::now().tag()),
+        Some(t) => print!("{}", version::Version::parse(t)?.env_lines()),
+    }
+    Ok(())
 }
 
 fn quick() -> Result<(), String> {

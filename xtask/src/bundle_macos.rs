@@ -7,7 +7,8 @@
 //! 4. Recursos de GTK: esquemas de ajustes y el lector de SVG de gdk-pixbuf (con la plantilla
 //!    `loaders.cache.in` que completa `apps/cluer/src/bundle.rs` al arrancar).
 //! 5. Firma local (ad-hoc) con hardened runtime y los entitlements de `packaging/macos`.
-//!    Sin cuenta de Apple Developer no hay notarización: en otro Mac, clic derecho → Abrir.
+//!    Sin cuenta de Apple Developer no hay notarización: en otro Mac, la primera vez, Ajustes del
+//!    Sistema → Privacidad y seguridad → «Abrir igualmente».
 //! 6. `.dmg` con un acceso directo a `/Applications`.
 
 use std::{
@@ -16,6 +17,8 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+use crate::version::Version;
 
 const APP: &str = "Cluer.app";
 const EXE: &str = "cluer";
@@ -44,7 +47,8 @@ fn path_str(p: &Path) -> Result<&str, String> {
 }
 
 /// `Info.plist` del bundle.
-pub(crate) fn info_plist(version: &str) -> String {
+pub(crate) fn info_plist(v: &Version, min_os: &str) -> String {
+    let (short, build) = (v.mac_short(), v.mac_build());
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -56,10 +60,10 @@ pub(crate) fn info_plist(version: &str) -> String {
     <key>CFBundleExecutable</key><string>{EXE}</string>
     <key>CFBundleIconFile</key><string>Cluer</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>{version}</string>
-    <key>CFBundleVersion</key><string>{version}</string>
+    <key>CFBundleShortVersionString</key><string>{short}</string>
+    <key>CFBundleVersion</key><string>{build}</string>
     <key>CFBundleDevelopmentRegion</key><string>es</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSMinimumSystemVersion</key><string>{min_os}</string>
     <key>LSUIElement</key><true/>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -132,6 +136,29 @@ fn bundle_dylibs(roots: Vec<(PathBuf, PathBuf)>, frameworks: &Path) -> Result<us
         }
     }
     Ok(copied.len())
+}
+
+/// Versión mínima de macOS que pide un binario (`minos` de `otool -l`): la más alta si hay varias.
+pub(crate) fn parse_minos(otool_l: &str) -> Option<(u32, u32)> {
+    otool_l
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("minos "))
+        .filter_map(|v| {
+            let mut it = v.trim().split('.');
+            Some((it.next()?.parse().ok()?, it.next().unwrap_or("0").parse().ok()?))
+        })
+        .max()
+}
+
+/// La macOS mínima del bundle: la más alta que pida alguno de sus binarios.
+fn min_os(files: &[PathBuf]) -> Result<String, String> {
+    let mut min = (13, 0);
+    for f in files {
+        if let Some(v) = parse_minos(&run("/usr/bin/otool", &["-l", path_str(f)?])?) {
+            min = min.max(v);
+        }
+    }
+    Ok(format!("{}.{}", min.0, min.1))
 }
 
 /// Esquemas de GTK 4 compilados (los pide GTK para sus ajustes).
@@ -232,8 +259,9 @@ fn dmg(dist: &Path, app: &Path, version: &str) -> Result<PathBuf, String> {
 }
 
 /// Arma `target/dist/Cluer.app` y el `.dmg`. El binario `--release` ya debe estar compilado.
-pub(crate) fn bundle(root: &Path) -> Result<(), String> {
-    let version = env!("CARGO_PKG_VERSION");
+pub(crate) fn bundle(root: &Path, v: &Version) -> Result<(), String> {
+    let version = v.tag();
+    let version = version.as_str();
     let dist = root.join("target/dist");
     let app = dist.join(APP);
     if app.exists() {
@@ -250,16 +278,25 @@ pub(crate) fn bundle(root: &Path) -> Result<(), String> {
     io(&exe, fs::copy(&built, &exe))?;
     let icon = root.join("packaging/macos/Cluer.icns");
     io(&icon, fs::copy(&icon, resources.join("Cluer.icns")))?;
-    let plist = contents.join("Info.plist");
-    io(&plist, fs::write(&plist, info_plist(version)))?;
     schemas(&resources)?;
     let (loader, loader_original) = pixbuf(&resources)?;
     let n = bundle_dylibs(vec![(exe.clone(), built), (loader.clone(), loader_original)], &frameworks)?;
     println!("→ {n} librerías de GTK dentro del bundle");
+    let mut binaries = vec![exe.clone(), loader.clone()];
+    for e in io(&frameworks, fs::read_dir(&frameworks))?.flatten() {
+        binaries.push(e.path());
+    }
+    let min = min_os(&binaries)?;
+    println!("→ macOS mínimo: {min} (lo piden las librerías de Homebrew de esta máquina)");
+    let plist = contents.join("Info.plist");
+    io(&plist, fs::write(&plist, info_plist(v, &min)))?;
     sign(&app, &frameworks, &[loader], &root.join("packaging/macos/entitlements.plist"))?;
     let image = dmg(&dist, &app, version)?;
     println!("→ {}\n→ {}", app.display(), image.display());
-    println!("  Firma local (sin notarizar): en otro Mac, clic derecho → Abrir la primera vez.");
+    println!(
+        "  Firma local (sin notarizar): en otro Mac, la primera vez Ajustes del Sistema → Privacidad y \
+         seguridad → «Abrir igualmente»."
+    );
     Ok(())
 }
 
@@ -280,9 +317,21 @@ mod tests {
 
     #[test]
     fn plist_has_permissions_and_no_dock_icon() {
-        let p = info_plist("1.2.3");
+        let v = Version::parse("vcluler-2026-12-30-08.30.05").unwrap();
+        let p = info_plist(&v, "15.0");
         assert!(p.contains("NSMicrophoneUsageDescription") && p.contains("NSAudioCaptureUsageDescription"));
         assert!(p.contains("<key>LSUIElement</key><true/>"));
-        assert!(p.contains("<string>1.2.3</string>") && p.contains(BUNDLE_ID));
+        assert!(p.contains("<string>2026.12.30</string>") && p.contains("<string>20261230.83005</string>"));
+        assert!(
+            p.contains("<key>LSMinimumSystemVersion</key><string>15.0</string>") && p.contains(BUNDLE_ID)
+        );
+    }
+
+    #[test]
+    fn minimum_os_is_read_from_otool() {
+        let out = "Load command 9\n      cmd LC_BUILD_VERSION\n platform 1\n    minos 14.0\n      sdk 15.2\n    minos 15.4\n";
+        assert_eq!(parse_minos(out), Some((15, 4)));
+        assert_eq!(parse_minos("    minos 27\n"), Some((27, 0)));
+        assert_eq!(parse_minos("nada"), None);
     }
 }

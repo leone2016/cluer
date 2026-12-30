@@ -48,7 +48,10 @@ pub(crate) async fn get_json(
     key: Option<&Secret>,
     auth: Auth,
 ) -> Result<Value, AdapterError> {
-    let mut req = reqwest::Client::new().get(url);
+    let mut req = reqwest::Client::builder()
+        .build()
+        .map_err(|e| AdapterError::Backend(format!("{provider}: no se pudo preparar HTTPS: {e}")))?
+        .get(url);
     if let Some(key) = key {
         req = match auth {
             Auth::Bearer => req.bearer_auth(key.expose()),

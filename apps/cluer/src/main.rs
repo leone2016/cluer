@@ -1,6 +1,9 @@
 //! Composition root de Cluer: el ÚNICO lugar que conoce las implementaciones concretas.
 //! Cambiar un adaptador (p. ej. otro STT) = cambiar una línea aquí.
 
+// Windows: es una app de ventana, sin consola negra detrás.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::sync::Arc;
 
 use cluer_application::{
@@ -14,6 +17,13 @@ use cluer_ui::AppDeps;
 
 #[cfg(target_os = "macos")]
 mod bundle;
+
+/// Versión del build: el tag del release (`CLUER_VERSION`, lo pone `cargo xtask bundle` o el
+/// workflow de release) o, en desarrollo, la del workspace con `-dev`.
+const VERSION: &str = match option_env!("CLUER_VERSION") {
+    Some(v) => v,
+    None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
+};
 
 fn main() -> std::process::ExitCode {
     // Lo primero, antes de crear hilos: dentro de Cluer.app, GTK usa los recursos del bundle.
@@ -97,6 +107,7 @@ fn main() -> std::process::ExitCode {
         FileCaptureStore::at(std::env::temp_dir().join("cluer-captures"))
     });
 
+    tracing::info!(version = VERSION, "Cluer");
     let places = DataPlaces {
         config: config_store.location(),
         history: history_place,
@@ -123,6 +134,7 @@ fn main() -> std::process::ExitCode {
         captures: Arc::new(captures),
         start_mode: config.mode,
         places,
+        version: VERSION,
     };
 
     cluer_ui::run(deps);

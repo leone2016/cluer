@@ -15,7 +15,7 @@ use super::protocol::error_for;
 pub(crate) const DEFAULT_API: &str = "https://api.soniox.com/v1";
 
 pub(crate) async fn get_json(url: &str, key: &Secret) -> Result<Value, AdapterError> {
-    let resp = reqwest::Client::new()
+    let resp = crate::https()?
         .get(url)
         .bearer_auth(key.expose())
         .send()

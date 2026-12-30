@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cluer
+Comment=Asistente con IA que no sale al compartir pantalla
+Exec=cluer
+Icon=app.cluer.Cluer
+Categories=Utility;Office;
+Terminal=false
+StartupWMClass=app.cluer.Cluer

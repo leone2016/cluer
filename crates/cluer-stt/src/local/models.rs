@@ -34,7 +34,7 @@ pub struct LocalModel {
     /// Tamaño aproximado de la descarga.
     pub size_mb: u32,
     pub description: &'static str,
-    /// Nombre de la carpeta dentro de `models/` (el mismo que usan Freefall y Handy).
+    /// Nombre de la carpeta dentro de `models/` (el mismo que usa Handy).
     pub folder: &'static str,
     /// Repositorio de Hugging Face.
     pub repo: &'static str,
@@ -49,7 +49,7 @@ pub struct LocalModel {
     pub partials: Option<Duration>,
 }
 
-/// Datos tomados de Freefall (`audio/local_speech.py`), que los verificó transcribiendo.
+/// Revisión, tamaños y SHA-256 verificados transcribiendo con los archivos descargados.
 pub const PARAKEET_V3: LocalModel = LocalModel {
     id: "parakeet-v3",
     name: "Parakeet v3",
@@ -97,7 +97,7 @@ const fn file(name: &'static str, remote: &'static str, size: u64, sha256: &'sta
     ModelFile { name, remote, size, sha256, from: None }
 }
 
-/// El int8 se inventa texto en CPUs sin VNNI (Intel), así que Freefall combina el codificador
+/// El int8 se inventa texto en CPUs sin VNNI (Intel), así que se combina el codificador
 /// completo con el decodificador int8. Lleva el preprocesado `NeMo` del repositorio de Parakeet.
 pub const CANARY_FLASH: LocalModel = LocalModel {
     id: "canary-180m-flash",
@@ -236,7 +236,7 @@ pub const WHISPER_TURBO: LocalModel = LocalModel {
     partials: None,
 };
 
-/// Catálogo, en el orden en que se muestra (el de Freefall).
+/// Catálogo, en el orden en que se muestra.
 pub const CATALOG: &[LocalModel] = &[PARAKEET_V3, CANARY_FLASH, WHISPER_SMALL, WHISPER_TURBO];
 
 pub fn find(id: &str) -> Option<&'static LocalModel> {
@@ -257,11 +257,7 @@ pub fn models_dir(data_dir: &Path) -> PathBuf {
 /// Carpetas de otras apps que pueden tener los mismos archivos: se **copian** de ahí
 /// (comprobando el hash) en vez de descargarlos. Cluer nunca usa ni borra esas carpetas.
 pub fn copy_sources(data_dir: &Path) -> Vec<PathBuf> {
-    if cfg!(target_os = "macos") {
-        vec![data_dir.join("Freefall").join("models"), data_dir.join("com.pais.handy").join("models")]
-    } else {
-        vec![]
-    }
+    if cfg!(target_os = "macos") { vec![data_dir.join("com.pais.handy").join("models")] } else { vec![] }
 }
 
 /// Carpeta de modelos de Cluer en este equipo.
@@ -313,7 +309,7 @@ mod tests {
     fn folders() {
         assert_eq!(models_dir(Path::new("/datos")), Path::new("/datos/cluer/models"));
         let sources = copy_sources(Path::new("/datos"));
-        assert_eq!(sources.len(), if cfg!(target_os = "macos") { 2 } else { 0 });
+        assert_eq!(sources.len(), usize::from(cfg!(target_os = "macos")));
         assert!(default_dir().is_some());
     }
 

@@ -1,0 +1,34 @@
+## Descargas
+
+| Sistema | Archivo | Estado |
+|---|---|---|
+| macOS (Apple Silicon, M1 o posterior) | `Cluer-macOS-arm64.dmg` | ✔ Completo |
+| Linux x86_64 (Ubuntu 24.04+, Debian 13, Fedora 40+) | `Cluer-linux-x86_64.AppImage` | ⚠️ Experimental: chat y transcripción; **sin captura de pantalla** todavía |
+| Windows x64 | `Cluer-windows-x64-setup.exe` | ⚠️ Experimental: solo chat; **sin captura de pantalla ni audio** todavía |
+
+`SHA256SUMS` tiene la huella de cada archivo (`shasum -a 256 -c SHA256SUMS`).
+
+## Primera vez: los instaladores no están firmados
+
+Cluer es open source y por ahora no tiene firma de Apple ni de Microsoft, así que el sistema avisa la primera vez.
+
+**macOS**: arrastra Cluer a Aplicaciones y ábrelo. Cuando macOS diga que no puede verificarlo, ve a
+**Ajustes del Sistema → Privacidad y seguridad** y pulsa **«Abrir igualmente»**. También desde la terminal:
+
+```
+xattr -dr com.apple.quarantine /Applications/Cluer.app
+```
+
+**Windows**: si aparece «Windows protegió tu PC», pulsa **Más información → Ejecutar de todas formas**.
+
+**Linux**:
+
+```
+chmod +x Cluer-linux-x86_64.AppImage && ./Cluer-linux-x86_64.AppImage
+```
+
+Para el audio hace falta `parec` (paquete `pulseaudio-utils` en Debian/Ubuntu, `libpulse` en Arch/Fedora).
+
+## Tus datos
+
+Cluer no tiene servidor propio ni telemetría. Las API keys se guardan en el llavero del sistema y solo se envían a su proveedor. La introducción de la primera vez explica qué sale del equipo y dónde se guarda cada cosa.

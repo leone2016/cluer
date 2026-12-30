@@ -1,6 +1,6 @@
-//! Descarga de modelos locales desde Hugging Face, como hace Freefall:
+//! Descarga de modelos locales desde Hugging Face:
 //! revisión fija (con revisiones anteriores de respaldo), tamaño y SHA-256 por archivo,
-//! y copia desde otra app que ya lo tenga (Freefall, Handy) antes de ir a la red.
+//! y copia desde otra app que ya lo tenga (Handy) antes de ir a la red.
 //! Cada archivo se escribe en `<nombre>.part` y solo toma su nombre si el hash coincide:
 //! una descarga cortada nunca parece instalada.
 
@@ -132,7 +132,9 @@ pub struct ModelStore {
     pub(crate) sources: Vec<PathBuf>,
     pub(crate) hub: String,
     pub(crate) catalog: &'static [LocalModel],
-    pub(crate) http: reqwest::Client,
+    /// `None` si no se pudo preparar HTTPS (p. ej. sin certificados del sistema): descargar
+    /// da un error claro en vez de tumbar la app al arrancar.
+    pub(crate) http: Option<reqwest::Client>,
 }
 
 impl Default for ModelStore {
@@ -143,7 +145,7 @@ impl Default for ModelStore {
             sources: data.as_deref().map(models::copy_sources).unwrap_or_default(),
             hub: HUB.into(),
             catalog: models::CATALOG,
-            http: reqwest::Client::new(),
+            http: crate::https().ok(),
         }
     }
 }
@@ -203,7 +205,9 @@ impl ModelStore {
         let tries = revisions.len();
         for revision in revisions {
             let url = format!("{}/{repo}/resolve/{revision}/{}", self.hub.trim_end_matches('/'), file.remote);
-            let resp = self.http.get(&url).send().await.map_err(|e| {
+            let http =
+                self.http.as_ref().ok_or_else(|| crate::https().err().unwrap_or_else(crate::no_tls))?;
+            let resp = http.get(&url).send().await.map_err(|e| {
                 AdapterError::Backend(format!(
                     "no se pudo descargar ({e}); revisa la conexión e inténtalo otra vez"
                 ))

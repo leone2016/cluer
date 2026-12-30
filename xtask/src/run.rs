@@ -2,7 +2,10 @@
 
 use std::process::Command;
 
-use crate::limits::{COVERAGE_IGNORE, GTK_CRATES, MIN_COVERAGE};
+use crate::{
+    limits::{COVERAGE_IGNORE, GTK_CRATES, MIN_COVERAGE},
+    version::{self, Version},
+};
 
 fn cargo(args: &[&str]) -> Result<(), String> {
     println!("→ cargo {}", args.join(" "));
@@ -57,14 +60,46 @@ pub(crate) fn coverage() -> Result<(), String> {
     })
 }
 
+/// La versión del build: la de `CLUER_VERSION` (el workflow de release la saca del tag) o la de ahora.
+fn build_version() -> Result<Version, String> {
+    match std::env::var("CLUER_VERSION") {
+        Ok(tag) if !tag.is_empty() => Version::parse(&tag),
+        _ => Ok(version::now()),
+    }
+}
+
+/// Build `--release` con la versión dentro del binario y, en macOS, el `.app` y el `.dmg`.
+/// 🐧 `AppImage` y 🪟 instalador: `packaging/linux` y `packaging/windows` (los llama el workflow).
 pub(crate) fn package() -> Result<(), String> {
-    cargo(&["build", "--release", "--package", "cluer"])?;
-    // Bundle por plataforma: 🍎 .app/.dmg. 🪟 .msi y 🐧 Flatpak/AppImage, pendientes.
+    let v = build_version()?;
+    println!("→ versión {}", v.tag());
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "--release", "--package", "cluer"])
+        .env("CLUER_VERSION", v.tag())
+        .status()
+        .map_err(|e| format!("no se pudo ejecutar cargo: {e}"))?;
+    if !status.success() {
+        return Err(format!("`cargo build --release` falló ({status})"));
+    }
     #[cfg(target_os = "macos")]
     {
         let root = std::env::current_dir().map_err(|e| e.to_string())?;
-        crate::bundle_macos::bundle(&root)?;
+        crate::bundle_macos::bundle(&root, &v)?;
     }
+    Ok(())
+}
+
+/// Crea (sin subirlo) el tag de la versión de ahora.
+pub(crate) fn tag(v: &Version) -> Result<(), String> {
+    let tag = v.tag();
+    let status = Command::new("git")
+        .args(["tag", "-a", &tag, "-m", &format!("Cluer {tag}")])
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("git tag falló".into());
+    }
+    println!("→ tag {tag} creado. Para publicar el release:\n  git push origin main {tag}");
     Ok(())
 }
 

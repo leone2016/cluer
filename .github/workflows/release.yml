@@ -1,0 +1,191 @@
+# Al subir un tag vcluler-AAAA-MM-DD-HH.MM.SS (UTC; `cargo xtask tag` lo crea con la hora de
+# ahora): compila los instaladores de los tres sistemas y crea un release en BORRADOR con ellos y
+# SHA256SUMS. Nunca publica: alguien lo revisa en GitHub y lo publica.
+#   Cluer-macOS-arm64.dmg            cargo xtask bundle (Cluer.app + .dmg, firma local)
+#   Cluer-linux-<arch>.AppImage      packaging/linux/build-appimage.sh
+#   Cluer-windows-x64-setup.exe      packaging/windows/build.ps1 (Inno Setup)
+# Sin cuenta de Apple Developer ni certificado de Windows, los instaladores no van firmados:
+# las notas del release explican cómo abrirlos la primera vez.
+name: Release
+
+on:
+  push:
+    tags: ["vcluler-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # GTK 4 para Windows (MSVC), precompilado por gvsbuild. Cambiar los dos a la vez.
+  GVSBUILD_URL: https://github.com/wingtk/gvsbuild/releases/download/2026.12.0/GTK4_Gvsbuild_2026.12.0_x64.zip
+  GVSBUILD_SHA256: f79c14dd320d1afd62baf2652d62ee96a589a418b43ed4f3772c70fc9df92610
+
+jobs:
+  # El tag debe ser una fecha válida: de él salen la versión de la app y la de cada instalador.
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.v.outputs.CLUER_VERSION }}
+      win: ${{ steps.v.outputs.CLUER_WIN_VERSION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: El tag es vcluler-AAAA-MM-DD-HH.MM.SS
+        id: v
+        run: |
+          cargo xtask version "$GITHUB_REF_NAME" | grep '^CLUER_' | tee -a "$GITHUB_OUTPUT"
+
+  dmg:
+    name: dmg (macOS)
+    needs: version
+    # Homebrew compila GTK para la macOS del runner, y esa es la mínima del .dmg (el plist la lee
+    # de las librerías): el runner más antiguo disponible llega a más Macs.
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CLUER_VERSION: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: GTK 4 (Homebrew)
+        run: brew install gtk4 pkg-config librsvg
+      - name: Cluer.app y .dmg
+        run: cargo xtask bundle
+      - name: Nombre del release
+        run: |
+          mkdir -p out
+          cp "target/dist/Cluer-$CLUER_VERSION.dmg" out/Cluer-macOS-arm64.dmg
+          /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' target/dist/Cluer.app/Contents/Info.plist \
+            | sed 's/^/macOS mínimo: /' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-dmg
+          path: out/Cluer-macOS-arm64.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  appimage:
+    name: appimage (Linux)
+    needs: version
+    # 24.04 y no 22.04: ONNX Runtime (modelos locales) viene compilado con un
+    # libstdc++ de GCC 14 y en 22.04 no enlaza. El AppImage pide glibc 2.39: Ubuntu 24.04+,
+    # Debian 13, Fedora 40+. Probado en Docker (aarch64): arranca en un 24.04 sin GTK instalado.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CLUER_VERSION: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Paquetes del sistema (GTK 4, librsvg, OpenSSL)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config file libssl-dev libgtk-4-dev librsvg2-dev librsvg2-bin
+      - name: Compilar
+        run: cargo xtask bundle
+      - name: AppImage
+        run: packaging/linux/build-appimage.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-appimage
+          path: target/dist/Cluer-linux-*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: instalador (Windows)
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CLUER_VERSION: ${{ needs.version.outputs.tag }}
+      GTK_DIR: C:\gtk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: GTK 4 (gvsbuild, SHA-256 comprobado)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\gtk.zip"
+          Invoke-WebRequest -Uri $env:GVSBUILD_URL -OutFile $zip
+          $sum = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($sum -ne $env:GVSBUILD_SHA256) { throw "SHA-256 de gvsbuild distinto: $sum" }
+          Expand-Archive $zip -DestinationPath $env:GTK_DIR
+          "$env:GTK_DIR\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "PKG_CONFIG_PATH=$env:GTK_DIR\lib\pkgconfig" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "LIB=$env:GTK_DIR\lib;$env:LIB" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Compilar
+        run: cargo xtask bundle
+      - name: Instalador
+        shell: pwsh
+        run: packaging/windows/build.ps1 -Version $env:CLUER_VERSION -WinVersion "${{ needs.version.outputs.win }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-windows
+          path: target/dist/Cluer-windows-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: release (borrador)
+    needs: [version, dmg, appimage, windows]
+    # Con lo que haya salido: si falla un sistema, el borrador lleva los otros y el resumen lo dice.
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write       # el borrador del release
+      id-token: write       # firma de la procedencia
+      attestations: write   # procedencia del build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Hay al menos un instalador
+        run: |
+          ls dist/* >/dev/null 2>&1 || { echo "::error::ningún sistema terminó"; exit 1; }
+          for job in "dmg:${{ needs.dmg.result }}" "appimage:${{ needs.appimage.result }}" "windows:${{ needs.windows.result }}"; do
+            echo "- ${job%%:*}: ${job#*:}" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Release en borrador (nunca se publica aquí)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          d=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$d" in
+            true) gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY" ;;
+            none) gh release create "$TAG" dist/* --draft --verify-tag --repo "$GITHUB_REPOSITORY" \
+                    --title "Cluer $TAG" --notes-file packaging/release-notes.md ;;
+            *) echo "::error::$TAG ya está publicado; no se toca"; exit 1 ;;
+          esac

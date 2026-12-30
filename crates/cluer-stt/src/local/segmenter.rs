@@ -9,7 +9,7 @@
 
 use std::{collections::VecDeque, time::Duration};
 
-/// Ajustes del corte. Los valores por defecto siguen a Freefall.
+/// Ajustes del corte.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct SegmenterConfig {
     pub sample_rate: u32,

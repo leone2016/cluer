@@ -481,6 +481,7 @@ impl AppModel {
             sw.languages.set_text(&format_languages(&self.deps.stt_settings.language_hints));
             sw.save_captures.set_active(self.settings.save_captures);
             sw.location.set_label(&format!("Se guarda en {} (sin las claves).", self.deps.config.location()));
+            sw.version.set_label(&format!("Cluer {}", self.deps.version));
             sw.filled = st.rev;
         }
         self.draw_family(Family::Llm, &mut sw.llm, sender);

@@ -21,6 +21,21 @@ pub use local::{LocalProvider, ModelStore, models as local_models};
 pub use soniox::SonioxProvider;
 
 /// Registro de proveedores disponibles, en el orden en que se muestran.
+/// Error de HTTPS sin más detalle (no debería verse: `https()` da el motivo real).
+fn no_tls() -> cluer_domain::AdapterError {
+    cluer_domain::AdapterError::Backend("no se pudo preparar HTTPS".into())
+}
+
+/// Cliente HTTPS. Falla (en vez de hacer panic, como `reqwest::Client::new`) si el sistema no
+/// tiene certificados raíz.
+fn https() -> Result<reqwest::Client, cluer_domain::AdapterError> {
+    reqwest::Client::builder().build().map_err(|e| {
+        cluer_domain::AdapterError::Backend(format!(
+            "no se pudo preparar HTTPS ({e}); ¿faltan los certificados del sistema? En Linux: paquete ca-certificates"
+        ))
+    })
+}
+
 pub fn providers() -> Vec<Arc<dyn SttProvider>> {
     vec![Arc::new(SonioxProvider::default()), Arc::new(LocalProvider::default())]
 }

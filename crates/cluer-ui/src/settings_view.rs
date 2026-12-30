@@ -77,6 +77,7 @@ pub(crate) struct FamilyWidgets {
 pub(crate) struct SettingsWidgets {
     pub(crate) welcome_back: gtk::Button,
     pub(crate) welcome_again: gtk::Box,
+    pub(crate) version: gtk::Label,
     pub(crate) llm: FamilyWidgets,
     pub(crate) stt: FamilyWidgets,
     /// «Modelos en este equipo»: filas, aviso y versión dibujada.
@@ -335,7 +336,10 @@ pub(crate) fn build(into: &gtk::Box, sender: &ComponentSender<AppModel>) -> Sett
     welcome_again.append(&section("INTRODUCCIÓN"));
     welcome_again.append(&welcome_button("Ver otra vez la introducción", WelcomeMsg::Start, sender));
     into.append(&welcome_again);
+    let version = small("", "cluer-status");
+    into.append(&version);
     SettingsWidgets {
+        version,
         welcome_back,
         welcome_again,
         llm,

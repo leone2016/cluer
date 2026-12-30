@@ -1,7 +1,7 @@
 //! Whisper (`OpenAI`) en formato ONNX de `onnx-community` (codificador + decodificador «merged» con
 //! caché de claves/valores), en la CPU. Decodificación voraz, sin marcas de tiempo.
 //!
-//! Se usan los pesos **q4** (`MatMulNBits`): pesan menos que los uint8 de Freefall (Turbo: 760 MB
+//! Se usan los pesos **q4** (`MatMulNBits`): pesan menos que los uint8 (Turbo: 760 MB
 //! frente a 1,1 GB) y transcriben igual de bien.
 //!
 //! El idioma: si en Ajustes hay uno solo, se usa ese; si hay varios (o ninguno), Whisper elige

@@ -78,7 +78,7 @@ fn store(name: &str, hub: &str, sources: Vec<PathBuf>) -> ModelStore {
         sources,
         hub: hub.into(),
         catalog: model(),
-        http: reqwest::Client::new(),
+        http: Some(reqwest::Client::new()),
     }
 }
 
@@ -182,7 +182,7 @@ async fn moved_files_wrong_bytes_and_server_errors_leave_nothing_installed() {
 
 #[tokio::test]
 async fn copies_from_another_app_without_the_network() {
-    let other = tmp("freefall");
+    let other = tmp("otra-app");
     let src = other.join("mini-folder");
     std::fs::create_dir_all(src.join("onnx")).unwrap();
     std::fs::write(src.join("a.txt"), A).unwrap();
@@ -220,4 +220,14 @@ async fn unknown_models_and_no_data_folder() {
     let real = ModelStore::default();
     assert_eq!(real.hub, HUB);
     assert_eq!(real.list().len(), models::CATALOG.len());
+}
+
+#[tokio::test]
+async fn without_https_downloading_fails_instead_of_crashing() {
+    let s = ModelStore { http: None, ..store("sin-tls", "http://127.0.0.1:9", vec![]) };
+    let (cb, _) = progress();
+    assert!(matches!(s.download("mini", cb).await, Err(AdapterError::Backend(_))));
+    assert!(ModelStore::default().http.is_some(), "en un sistema normal hay HTTPS");
+    assert!(format!("{:?}", crate::no_tls()).contains("HTTPS"));
+    let _ = std::fs::remove_dir_all(s.root.unwrap());
 }

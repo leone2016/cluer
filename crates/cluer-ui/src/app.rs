@@ -89,6 +89,8 @@ pub struct AppDeps {
     pub hotkeys: Box<dyn GlobalHotkeys>,
     /// Dónde se guarda cada cosa (para la introducción).
     pub places: DataPlaces,
+    /// Versión de esta compilación (se ve en Ajustes).
+    pub version: &'static str,
 }
 
 /// Qué muestra el panel bajo la barra.

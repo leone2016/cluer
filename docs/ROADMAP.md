@@ -145,9 +145,9 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
       final tras 0,7 s de pausa; un modelo en memoria para los dos canales. Probado con la CLI (`--wav`) 2026-12-29
 - [x] Ajustes → «Modelos en este equipo»: Descargar (con avance) / Usar / Eliminar. Puerto `LocalModelStore`;
       `cluer-stt::local::download` baja de Hugging Face con revisión fija (+ anteriores de respaldo), tamaño y
-      SHA-256 por archivo (`.part` → nombre final solo si el hash cuadra), o copia de Freefall/Handy si ya lo tienen.
+      SHA-256 por archivo (`.part` → nombre final solo si el hash cuadra), o copia de Handy si ya lo tiene.
       Cluer usa solo su carpeta (`<datos>/cluer/models`); nunca toca la de otras apps
-- [ ] ⚠️ Probar la descarga desde Ajustes en 🍎 (copia desde Freefall) y en un equipo sin el modelo (Hugging Face)
+- [ ] ⚠️ Probar la descarga desde Ajustes en 🍎 (copia desde Handy) y en un equipo sin el modelo (Hugging Face)
 - [ ] ⚠️ Prueba real en una sesión (micrófono + audio del sistema) con el modelo local
 - [x] Más modelos locales: Canary 180M Flash (`local/canary.rs`) y Whisper Small/Turbo q4 (`local/whisper.rs`,
       `mel.rs`, `whisper_tokens.rs`) sobre ONNX Runtime en la CPU; parciales por modelo
@@ -270,7 +270,7 @@ desarrollo, la terminal; empaquetado, `Cluer.app`).
       «+ Añadir modelo» con API key y **modelos buscados en la web** (DeepSeek/OpenRouter `/models`, Gemini API
       propia, Soniox solo tiempo real), elegir el predeterminado y **saldo/consumo** (DeepSeek saldo, OpenRouter
       gasto y límite de la clave, Soniox gastado este mes; Gemini no lo publica). Falta probarlo en el Mac.
-- [x] Introducción de la primera vez (como el onboarding de Freefall), en una **ventana propia** «Bienvenida a
+- [x] Introducción de la primera vez, en una **ventana propia** «Bienvenida a
       Cluer» (normal, sin las barras del overlay; el overlay se esconde hasta terminar; cerrarla = «Saltar»), 5 pasos: qué es Cluer,
       **tus datos** (a quién llega cada dato con la configuración actual y dónde se guarda: historial, capturas,
       ajustes, modelos y API keys en el llavero), permisos, asistente (nube / Ollama) y transcripción (Soniox /
@@ -334,16 +334,31 @@ primer arranque la app pide (o explica cómo dar) todos los permisos que necesit
 - [x] Hardened runtime + entitlements (`packaging/macos/entitlements.plist`): `device.audio-input` y
       `cs.disable-library-validation` (necesario con firma local; quitar con Developer ID)
 - [x] `.dmg` con acceso directo a Aplicaciones (`target/dist/Cluer-<versión>.dmg`) y firma local (ad-hoc).
-      En otro Mac: clic derecho → Abrir la primera vez. Falta probar la instalación desde el `.dmg`
+      En otro Mac: Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente» la primera vez. Falta probar
+      la instalación desde el `.dmg`
+- [x] `LSMinimumSystemVersion` real: lo lee de las librerías del bundle (`otool -l`, `minos`). Antes decía 13.0 y
+      las de Homebrew pedían la macOS de la máquina (27): no habría arrancado en Macs más antiguos
 - [ ] ⏳ Firma Developer ID + notarización (cuando haya cuenta de Apple Developer, 99 USD/año)
 - [ ] Traducciones de GTK dentro del bundle (`share/locale/es`), para los textos propios de GTK
 ### 🪟 Windows
-- [ ] Instalador MSI/MSIX (`cargo-wix` o Inno Setup) con DLLs de GTK4
+- [x] Instalador Inno Setup (`packaging/windows/`: `build.ps1` + `cluer.iss`) con GTK 4 de gvsbuild (zip fijado con
+      SHA-256), por usuario y sin administrador; sin consola (`windows_subsystem`). Inno y no MSI: GTK son miles de
+      archivos y WiX pide declararlos uno a uno. ⚠️ **Sin probar**: se compila solo en el workflow de release
 - [ ] Firma de código
 ### 🐧 Linux
-- [ ] Flatpak (runtime GNOME, permisos `--socket=pulseaudio`, portal de captura) y/o AppImage
+- [x] AppImage (`packaging/linux/build-appimage.sh`: linuxdeploy + plugin GTK, fijados con SHA-256), compilado en
+      Ubuntu 24.04 (ONNX Runtime no enlaza con el libstdc++ de 22.04). Probado en Docker (aarch64): arranca y
+      muestra la bienvenida en un 24.04 sin GTK instalado
+- [ ] Flatpak (runtime GNOME, permisos `--socket=pulseaudio`, portal de captura)
 - [ ] Paquetes `.deb`/`.rpm` con dependencias (`libgtk-4-1`, `pulseaudio-utils`)
 ### Común
+- [x] Versión = fecha y hora UTC del release, tag `vcluler-AAAA-MM-DD-HH.MM.SS` (`xtask/src/version.rs`, con tests:
+      de ahí salen `CFBundleVersion`, la versión de Windows y la que se ve en Ajustes). `cargo xtask tag` lo crea
+- [x] Workflow de release (`.github/workflows/release.yml`): al subir un tag `vcluler-*`
+      compila `.dmg`, AppImage e instalador de Windows y crea un release en borrador con `SHA256SUMS` y procedencia.
+      ⚠️ Falta la primera ejecución real en GitHub
+- [x] Sin certificados del sistema (`ca-certificates`) Cluer ya no se cae al arrancar: `reqwest::Client::new()`
+      hacía panic; ahora la descarga de modelos da un error claro (lo encontró la prueba del AppImage)
 - [ ] Auto-update (crate `self_update` o el updater de cada tienda)
 - [ ] Aviso legal en el onboarding (consentimiento de grabación)
 
