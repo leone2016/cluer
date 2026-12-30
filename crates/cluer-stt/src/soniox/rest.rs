@@ -101,7 +101,7 @@ mod tests {
             realtime_models(&v),
             [ModelInfo { id: "stt-rt-v4".into(), name: Some("Real-time v4".into()) }]
         );
-        assert!(realtime_models(&json!({})).is_empty());
+        assert_eq!(realtime_models(&json!({})).len(), 0);
     }
 
     #[test]

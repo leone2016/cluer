@@ -244,7 +244,7 @@ mod tests {
     fn a_phrase_ends_after_a_pause_with_pre_roll_and_times() {
         let mut s = seg();
         let mut cuts = s.push(&audio(1_000, false));
-        assert!(cuts.is_empty());
+        assert_eq!(cuts.len(), 0);
         cuts.extend(s.push(&audio(600, true)));
         assert!(cuts.is_empty(), "aún no hay pausa ni 1 s de voz");
         cuts.extend(s.push(&audio(900, false)));
@@ -266,7 +266,7 @@ mod tests {
             cuts.iter().filter_map(|c| if let Cut::Partial(p) = c { Some(p.len()) } else { None }).collect();
         assert_eq!(partials.len(), 3);
         assert!(partials.windows(2).all(|w| w[0] < w[1]), "cada parcial lleva todo lo dicho");
-        assert!(finals(&cuts).is_empty());
+        assert_eq!(finals(&cuts).len(), 0);
         let last = s.finish();
         assert!(matches!(last, Some(Cut::Final { .. })), "al terminar se entrega lo abierto");
         assert!(s.finish().is_none());

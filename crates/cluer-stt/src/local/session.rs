@@ -346,13 +346,13 @@ mod tests {
         let kept = latest(vec![p(1), p(2), f(3), p(4), p(5)]);
         assert_eq!(kept, [f(3), p(5)]);
         assert_eq!(latest(vec![p(1), f(2)]), [f(2)]);
-        assert!(latest(vec![]).is_empty());
+        assert_eq!(latest(vec![]).len(), 0);
     }
 
     #[test]
     fn resampling_keeps_the_shape() {
         assert_eq!(resample(&[1, 2, 3], 16_000, 16_000), [1, 2, 3]);
-        assert!(resample(&[], 8_000, 16_000).is_empty());
+        assert_eq!(resample(&[], 8_000, 16_000).len(), 0);
         assert_eq!(resample(&[0, 100], 8_000, 16_000), [0, 50, 100, 100]);
         assert_eq!(resample(&[0, 10, 20, 30], 32_000, 16_000), [0, 20]);
     }

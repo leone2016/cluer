@@ -148,7 +148,7 @@ mod tests {
         let uc = AskAssistant::new(Arc::new(FakeScreen(false)), Arc::new(EchoLlm));
         let mode = Mode::builtins().remove(0);
         let (req, warn) = uc.build_request(&mode, &Transcript::default(), Some("hola"), &[]);
-        assert!(req.images.is_empty());
+        assert_eq!(req.images.len(), 0);
         assert!(matches!(warn, Some(AdapterError::PermissionDenied(_))));
     }
 
@@ -170,7 +170,7 @@ mod tests {
         let odd = &h[1..8];
         let recent = recent_history(odd);
         assert_eq!(recent.first(), Some(&msg(ChatRole::User, "p1")));
-        assert!(recent_history(&[]).is_empty());
+        assert_eq!(recent_history(&[]).len(), 0);
 
         let uc = AskAssistant::new(Arc::new(FakeScreen(false)), Arc::new(EchoLlm));
         let mode = Mode::builtins().remove(0);

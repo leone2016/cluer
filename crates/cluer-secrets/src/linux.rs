@@ -1,4 +1,4 @@
-//! Linux: Secret Service por D-Bus (GNOME Keyring, KWallet…).
+//! Linux: Secret Service por D-Bus (GNOME Keyring, `KWallet`…).
 //! Si no hay ninguno en marcha (servidores sin escritorio), Cluer no guarda la clave en claro:
 //! devuelve un error para que la persona instale o active un llavero.
 

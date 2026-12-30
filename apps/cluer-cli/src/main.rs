@@ -78,6 +78,6 @@ mod tests {
         assert!(super::run(&["x".into()], &mut vec![]).await.is_err());
         let mut out = vec![];
         super::run(&["permisos".into()], &mut out).await.unwrap();
-        assert!(!out.is_empty());
+        assert_ne!(out, [] as [u8; 0]);
     }
 }

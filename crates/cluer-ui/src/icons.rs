@@ -197,7 +197,7 @@ mod tests {
         ] {
             let s = svg(i);
             assert!(s.starts_with("<svg") && s.ends_with("</svg>"));
-            assert!(!fallback(i).is_empty());
+            assert_ne!(fallback(i), "");
         }
     }
 }

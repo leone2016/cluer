@@ -151,10 +151,10 @@ mod tests {
     fn no_permissions_checker() {
         let c = NoPermissions;
         assert_eq!(c.platform(), "ninguno");
-        assert!(c.permissions().is_empty());
+        assert_eq!(c.permissions(), [] as [cluer_domain::ports::Permission; 0]);
         assert_eq!(c.status(Permission::Microphone), PermissionStatus::NotApplicable);
         assert!(c.request(Permission::Microphone).is_ok());
         assert!(c.open_settings(Permission::Microphone).is_err());
-        assert!(!platform_checker().platform().is_empty());
+        assert_ne!(platform_checker().platform(), "");
     }
 }

@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn every_action_has_a_name() {
         for a in HotkeyAction::ALL {
-            assert!(!name(a).is_empty());
+            assert_ne!(name(a).len(), 0);
         }
         assert!(HINT.contains("Esc"));
     }
@@ -233,7 +233,7 @@ mod tests {
         assert!(assign(&off, HotkeyAction::NewChat, "CmdOrCtrl+Backslash", true).is_ok());
         // Volver a fábrica quita el cambio guardado.
         let back = reset(&next, HotkeyAction::Ask, true).unwrap();
-        assert!(back.is_empty());
+        assert_eq!(back.len(), 0);
         // Reset falla si otra acción tomó el de fábrica.
         let took = assign(&off, HotkeyAction::NewChat, "CmdOrCtrl+Backslash", true).unwrap();
         assert!(reset(&took, HotkeyAction::ToggleOverlay, true).is_err());

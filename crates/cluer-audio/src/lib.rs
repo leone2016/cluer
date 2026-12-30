@@ -53,6 +53,6 @@ mod tests {
     fn factories_assign_channels() {
         assert_eq!(super::microphone_source().channel(), AudioChannel::Me);
         assert_eq!(super::system_audio_source().channel(), AudioChannel::Them);
-        assert!(!super::system_audio_source().backend_name().is_empty());
+        assert_ne!(super::system_audio_source().backend_name(), "");
     }
 }

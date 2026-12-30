@@ -49,6 +49,6 @@ mod tests {
     #[test]
     fn platform_cloak_declares_capabilities() {
         let caps = crate::platform_cloak().capabilities();
-        assert!(!caps.platform.is_empty());
+        assert_ne!(caps.platform, "");
     }
 }

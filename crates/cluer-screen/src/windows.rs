@@ -1,4 +1,4 @@
-//! Windows (pendiente, etapa 3): Windows.Graphics.Capture (respeta WDA_EXCLUDEFROMCAPTURE)
+//! Windows (pendiente, etapa 3): `Windows.Graphics.Capture` (respeta `WDA_EXCLUDEFROMCAPTURE`)
 //! o crate `xcap` como primera versión.
 
 use cluer_domain::{

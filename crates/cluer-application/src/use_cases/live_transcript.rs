@@ -210,6 +210,6 @@ mod tests {
         }
         let texts: Vec<_> = t.lines(2).into_iter().map(|l| l.text).collect();
         assert_eq!(texts, ["3", "4"]);
-        assert!(t.lines(0).is_empty());
+        assert_eq!(t.lines(0).len(), 0);
     }
 }

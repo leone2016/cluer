@@ -1,0 +1,8 @@
+# LF en todos los sistemas: rustfmt.toml exige newline_style = "Unix" y Git en Windows
+# convertiría a CRLF al descargar.
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.iss text eol=lf
+*.png binary
+*.icns binary
+*.pcm binary

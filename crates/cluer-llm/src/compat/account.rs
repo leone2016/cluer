@@ -247,7 +247,7 @@ mod tests {
         let m = openai_models(&v);
         assert_eq!(m.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(m[0].name.as_deref(), Some("Modelo A"));
-        assert!(openai_models(&json!({})).is_empty());
+        assert_eq!(openai_models(&json!({})), [] as [cluer_domain::ports::ModelInfo; 0]);
         let openai = json!({"data": [{"id": "gpt-5-mini"}, {"id": "text-embedding-3-small"}, {"id": "gpt-4o-mini-tts"}]});
         assert_eq!(openai_chat_models(&openai), [ModelInfo { id: "gpt-5-mini".into(), name: None }]);
         let claude = anthropic_models(&json!({"data": [{"id": "claude-x", "display_name": "Claude X"}]}));
@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(ids, ["gemma3:4b", "llama3.2:latest", "viejo:1b"]);
         assert_eq!(m[0].name.as_deref(), Some("ve la pantalla · razona"));
         assert_eq!(m[1].name.as_deref(), Some("3.2B · Q4_K_M · solo texto"));
-        assert!(ollama_models(&json!({})).is_empty());
+        assert_eq!(ollama_models(&json!({})), [] as [cluer_domain::ports::ModelInfo; 0]);
     }
 
     #[test]

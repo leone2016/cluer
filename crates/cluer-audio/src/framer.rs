@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn same_rate_mono_is_chunked_in_100ms() {
         let mut f = Framer::new(AudioChannel::Me, 1, 16_000, 16_000);
-        assert!(f.push_f32(&[0.5; 1000]).is_empty());
+        assert_eq!(f.push_f32(&[0.5; 1000]), [] as [cluer_domain::model::AudioFrame; 0]);
         let frames = f.push_f32(&[0.5; 2500]);
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].samples.len(), 1600);
@@ -147,6 +147,6 @@ mod tests {
         assert_eq!(to_i16(3.0), 32_767);
         assert_eq!(to_i16(-3.0), -32_767);
         let mut f = Framer::new(AudioChannel::Me, 0, 0, 0);
-        assert!(f.push_f32(&[]).is_empty());
+        assert_eq!(f.push_f32(&[]), [] as [cluer_domain::model::AudioFrame; 0]);
     }
 }

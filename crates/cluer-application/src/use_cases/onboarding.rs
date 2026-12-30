@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(setup_status(None, None, false), ("Todavía no hay ninguno elegido.".into(), false));
 
         for os in ["macos", "windows", "linux", "freebsd"] {
-            assert!(!secrets_place(os).is_empty());
+            assert_ne!(secrets_place(os).len(), 0);
         }
         assert!(secrets_place("macos").contains("app.cluer.Cluer"));
 

@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn languages() {
         assert_eq!(parse_languages("es, EN pt,es;;  fr1 "), ["es", "en", "pt"]);
-        assert!(parse_languages(" , ").is_empty());
+        assert_eq!(parse_languages(" , ").len(), 0);
         assert_eq!(format_languages(&["es".into(), "en".into()]), "es, en");
     }
 

@@ -1,6 +1,7 @@
-//! Linux. `parec` funciona tanto con PulseAudio como con PipeWire (pipewire-pulse).
+//! Linux. `parec` funciona tanto con `PulseAudio` como con `PipeWire` (`pipewire-pulse`).
 //! - Audio del sistema: el "monitor" del sink por defecto (`@DEFAULT_MONITOR@`).
 //! - Micrófono: la fuente por defecto (`@DEFAULT_SOURCE@`).
+//!
 //! Dependencia de instalación: `pulseaudio-utils` (Debian/Ubuntu) o `libpulse` (Arch/Fedora).
 
 use cluer_domain::model::AudioChannel;

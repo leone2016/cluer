@@ -16,7 +16,10 @@ mod portal_keys;
 #[cfg(target_os = "linux")]
 mod wayland;
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::{
+    cell::RefCell,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use cluer_domain::{
     AdapterError,
@@ -26,6 +29,13 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey:
 
 /// Gestor del crate + atajos registrados ahora (para quitarlos al volver a registrar).
 type Registered = (GlobalHotKeyManager, Vec<HotKey>);
+
+thread_local! {
+    /// Mientras viva el gestor, los atajos siguen registrados. Vive en el hilo que registra (el de
+    /// la interfaz): en Windows el gestor es una ventana oculta que no puede cambiar de hilo (no es
+    /// `Send`), y sus mensajes llegan al bucle de ese hilo.
+    static REGISTERED: RefCell<Option<Registered>> = const { RefCell::new(None) };
+}
 
 /// A quién llega cada pulsación. Se cambia en cada registro: el crate solo acepta **un**
 /// manejador de eventos en toda la vida del proceso (los siguientes los ignora sin avisar).
@@ -45,15 +55,13 @@ impl Routes {
 
 #[derive(Default)]
 pub struct GlobalHotkeyService {
-    /// Mientras viva el gestor, los atajos siguen registrados.
-    state: Mutex<Option<Registered>>,
     routes: Arc<Mutex<Routes>>,
     handler_installed: OnceLock<()>,
 }
 
 impl std::fmt::Debug for GlobalHotkeyService {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let active = self.state.lock().is_ok_and(|m| m.is_some());
+        let active = REGISTERED.with_borrow(Option::is_some);
         let routes = self.routes.lock().map_or(0, |r| r.actions.len());
         f.debug_struct("GlobalHotkeyService")
             .field("active", &active)
@@ -143,9 +151,7 @@ impl GlobalHotkeys for GlobalHotkeyService {
         bindings: &[HotkeyBinding],
         on_press: HotkeyHandler,
     ) -> Result<Vec<(HotkeyBinding, AdapterError)>, AdapterError> {
-        let mut slot =
-            self.state.lock().map_err(|_| AdapterError::Backend("estado de atajos envenenado".into()))?;
-        let manager = match slot.take() {
+        let manager = match REGISTERED.take() {
             Some((manager, old)) => {
                 if let Err(e) = manager.unregister_all(&old) {
                     tracing::warn!(error = %e, "no se pudieron quitar los atajos anteriores");
@@ -176,7 +182,7 @@ impl GlobalHotkeys for GlobalHotkeyService {
             }));
         });
         tracing::info!(atajos = keys.len(), "atajos globales registrados");
-        *slot = Some((manager, keys));
+        REGISTERED.set(Some((manager, keys)));
         Ok(failed)
     }
 }
@@ -191,7 +197,7 @@ mod tests {
     fn registers_defaults_and_maps_ids() {
         let all = HotkeyBinding::defaults();
         let Outcome { actions, keys, failed } = register_each(&all, |_| Ok(()));
-        assert!(failed.is_empty());
+        assert_eq!(failed, [] as [(cluer_domain::ports::HotkeyBinding, cluer_domain::AdapterError); 0]);
         assert_eq!(actions.len(), all.len());
         assert_eq!(keys.len(), all.len());
         let id = parse(&all[0]).unwrap().id();
@@ -250,6 +256,6 @@ mod tests {
         assert!(super::use_portal(true, Some("wayland")));
         assert!(!super::use_portal(true, Some("x11")), "GTK forzado a XWayland: valen las capturas X11");
         assert!(!super::use_portal(false, None));
-        assert!(!super::platform().backend_name().is_empty());
+        assert_ne!(super::platform().backend_name(), "");
     }
 }

@@ -50,7 +50,7 @@ mod tests {
         let down = to_mono(&up, 1, 48_000, 16_000);
         assert_eq!(down.len(), 16);
         assert_eq!(down[1], 30);
-        assert!(to_mono(&[], 1, 44_100, 16_000).is_empty());
+        assert_eq!(to_mono(&[], 1, 44_100, 16_000), [] as [i16; 0]);
     }
 
     #[test]

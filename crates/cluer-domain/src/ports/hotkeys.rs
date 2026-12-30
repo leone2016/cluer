@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(c("Super+CmdOrCtrl+Alt+Comma", false), ["Ctrl", "Alt", "Super", ","]);
         assert_eq!(c("Control+Tab", true), ["⌃", "⇥"]);
         assert_eq!(c("CmdOrCtrl+F5", true), ["⌘", "F5"]);
-        assert!(c("", true).is_empty());
+        assert_eq!(c("", true), [] as [std::string::String; 0]);
         let all_keys = "Period+Slash+Semicolon+Quote+Backquote+BracketLeft+BracketRight+Minus+Equal+ArrowUp+ArrowDown+ArrowRight+Enter+Space";
         assert_eq!(c(all_keys, true).concat(), "./;'`[]-=↑↓→↵Espacio");
     }
@@ -264,7 +264,7 @@ mod tests {
     fn ids_round_trip_and_defaults_cover_all() {
         for a in HotkeyAction::ALL {
             assert_eq!(HotkeyAction::from_id(a.id()), Some(a));
-            assert!(!a.default_keys().is_empty());
+            assert_ne!(a.default_keys(), "");
         }
         assert_eq!(HotkeyAction::from_id("nope"), None);
         assert_eq!(HotkeyBinding::defaults().len(), HotkeyAction::ALL.len());

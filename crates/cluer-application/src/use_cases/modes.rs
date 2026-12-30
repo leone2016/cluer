@@ -245,7 +245,7 @@ mod tests {
         d.remove_doc(5);
         assert_eq!(d.docs.len(), 1);
         d.remove_doc(0);
-        assert!(d.docs.is_empty());
+        assert_eq!(d.docs.len(), 0);
     }
 
     #[test]
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(doc_size(&"a".repeat(123_456)), "123 456 caracteres");
         assert_eq!(doc_size(""), "0 caracteres");
         for p in SCREENSHOT_CHOICES {
-            assert!(!screenshot_label(p).is_empty());
+            assert_ne!(screenshot_label(p).len(), 0);
         }
     }
 

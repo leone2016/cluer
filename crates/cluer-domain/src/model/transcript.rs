@@ -94,8 +94,8 @@ mod tests {
     fn empty_transcript() {
         let t = Transcript::default();
         assert!(t.is_empty());
-        assert!(t.recent(Duration::from_secs(60)).is_empty());
-        assert!(t.utterances().is_empty());
+        assert_eq!(t.recent(Duration::from_secs(60)), []);
+        assert_eq!(t.utterances(), []);
     }
 
     #[test]

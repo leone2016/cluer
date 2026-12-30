@@ -7,9 +7,9 @@ rust-version.workspace = true
 
 [dependencies]
 cluer-domain.workspace = true
-tracing.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+tracing.workspace = true
 cpal = "0.18"
 
 [lints]

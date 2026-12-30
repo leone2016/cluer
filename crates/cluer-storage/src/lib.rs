@@ -85,7 +85,7 @@ mod tests {
         assert_eq!(store.load(&s.id).unwrap().unwrap().ai_turns.len(), 1);
         assert!(store.load(&SessionId("nope".into())).unwrap().is_none());
         SessionRepository::delete(&store, &s.id).unwrap();
-        assert!(store.list().unwrap().is_empty());
+        assert_eq!(store.list().unwrap(), [] as [cluer_domain::model::SessionEntry; 0]);
     }
 
     #[test]

@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 use cluer_domain::ports::ScreenCapturer;
 
+// Solo lo usa macOS (`screencapture` da JPEG/PNG); los tests lo cubren en todos los sistemas.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "solo lo usa macos.rs"))]
 mod png;
 
 #[cfg(target_os = "linux")]
@@ -33,6 +35,6 @@ pub fn platform_capturer() -> Arc<dyn ScreenCapturer> {
 mod tests {
     #[test]
     fn platform_capturer_has_backend() {
-        assert!(!super::platform_capturer().backend_name().is_empty());
+        assert_ne!(super::platform_capturer().backend_name(), "");
     }
 }

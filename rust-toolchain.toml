@@ -1,3 +1,5 @@
+# Versión fija: la misma en todos los equipos, en CI y en los releases. Con "stable" cada máquina
+# usaba la suya y las reglas nuevas de clippy rompían el CI sin avisar. Subirla a propósito.
 [toolchain]
-channel = "stable"
-components = ["rustfmt", "clippy"]
+channel = "1.101.0"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
