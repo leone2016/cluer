@@ -1,8 +1,9 @@
 //! Composition root de Cluer: el ÚNICO lugar que conoce las implementaciones concretas.
 //! Cambiar un adaptador (p. ej. otro STT) = cambiar una línea aquí.
 
-// Windows: es una app de ventana, sin consola negra detrás.
-#![cfg_attr(windows, windows_subsystem = "windows")]
+// Windows: la versión final es una app de ventana, sin consola negra detrás. En desarrollo
+// (`cargo run`, sin --release) se deja la consola para ver los logs.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::sync::Arc;
 

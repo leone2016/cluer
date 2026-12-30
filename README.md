@@ -118,30 +118,34 @@ To test X11 and Wayland separately, from a Wayland session:
 On Wayland, Cluer cannot stay above other windows (pending: `gtk4-layer-shell`, which does not work on GNOME).
 
 ### 🪟 Windows
-MSYS2 is the simplest route ([gvsbuild](https://github.com/wingtk/gvsbuild) with MSVC also works).
+Same toolchain as the release workflow: **MSVC** + GTK 4 from [gvsbuild](https://github.com/wingtk/gvsbuild).
+(MSYS2 / the GNU flavour of Rust does not work: ONNX Runtime, used by the local transcription models, only ships
+MSVC binaries.) Commands for **PowerShell**.
 
 **1. Install** (once):
-1. Install [MSYS2](https://www.msys2.org) and open the **"MSYS2 UCRT64"** terminal.
-2. GTK4 and tools:
-   ```bash
-   pacman -S mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-toolchain
+1. [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the
+   **"Desktop development with C++"** workload.
+2. Rust with [rustup](https://rustup.rs) (default MSVC). The version comes from `rust-toolchain.toml`.
+3. GTK 4: download `GTK4_Gvsbuild_2026.12.0_x64.zip` from the
+   [gvsbuild releases](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0) (the same one the release
+   workflow pins) and unzip it to `C:\gtk` (so that `C:\gtk\bin\gtk-4-1.dll` exists).
+4. Environment variables for your user, then **open a new terminal**:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("PKG_CONFIG_PATH", "C:\gtk\lib\pkgconfig", "User")
+   $p = [Environment]::GetEnvironmentVariable("Path", "User")
+   [Environment]::SetEnvironmentVariable("Path", "$p;C:\gtk\bin", "User")
+   $l = [Environment]::GetEnvironmentVariable("LIB", "User")
+   [Environment]::SetEnvironmentVariable("LIB", "C:\gtk\lib;$l", "User")
    ```
-3. Rust with [rustup](https://rustup.rs), GNU flavour (matches MSYS2):
-   ```bash
-   rustup toolchain install stable-x86_64-pc-windows-gnu
-   rustup default stable-x86_64-pc-windows-gnu
-   ```
-4. If `cargo` is not found inside UCRT64: `export PATH="$PATH:/c/Users/<your-user>/.cargo/bin"`.
 
-**2. Build and run** (from the UCRT64 terminal):
-```bash
-cd /c/path/to/cluer
-CLUER_WITH_GTK=1 cargo xtask ci
-RUST_LOG=info cargo run -p cluer
-cargo xtask package                  # final binary in target\release\cluer.exe
+**2. Build and run** (from the repo folder):
+```powershell
+rustup show                          # installs the pinned Rust the first time
+$env:RUST_LOG = "info"; cargo run -p cluer      # debug build: keeps the console, logs show there
+$env:CLUER_WITH_GTK = "1"; cargo xtask ci       # everything, like CI
 ```
-That `.exe` needs the GTK DLLs from MSYS2, so for now it runs from the UCRT64 terminal
-(the installer that bundles them is pending in stage 7).
+`cargo run` works because `C:\gtk\bin` is on `Path` (GTK's DLLs). The installer with GTK inside is built by
+`packaging/windows/build.ps1` (see "Versions and releases").
 
 ### What to check on 🪟 / 🐧
 These are the boxes marked ⚠️ in `docs/ROADMAP.md`:
