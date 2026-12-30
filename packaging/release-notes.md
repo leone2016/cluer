@@ -1,3 +1,15 @@
+## Instalar con un comando (recomendado)
+
+macOS (Apple Silicon) y Linux (x86_64):
+```
+curl -fsSL https://raw.githubusercontent.com/leone2016/cluer/main/install.sh | sh
+```
+Windows (PowerShell):
+```
+irm https://raw.githubusercontent.com/leone2016/cluer/main/install.ps1 | iex
+```
+Bajan esta versión, comprueban su SHA-256 y la instalan sin los avisos de «app no verificada».
+
 ## Descargas
 
 | Sistema | Archivo | Estado |

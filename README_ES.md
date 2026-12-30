@@ -15,6 +15,28 @@ Asistente de escritorio en tiempo real: overlay oculto para las capturas de pant
 - 🤖 Reglas para agentes de IA: [`AGENTS.md`](AGENTS.md)
 - 🔎 Análisis de referencia: [`docs/referencia-cluely.md`](docs/referencia-cluely.md)
 
+## Instalar
+
+La forma más fácil. Baja el último release **publicado**, comprueba su SHA-256 con `SHA256SUMS` y lo instala
+solo para tu usuario (sin `sudo` ni administrador). Vuelve a ejecutarlo para actualizar.
+
+**macOS (Apple Silicon) y Linux (x86_64)**, en una terminal:
+```bash
+curl -fsSL https://raw.githubusercontent.com/leone2016/cluer/main/install.sh | sh
+```
+macOS → `/Applications/Cluer.app`. Linux → `~/.local/bin/cluer` y un acceso en el menú de aplicaciones.
+
+**Windows (x64)**, en PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/leone2016/cluer/main/install.ps1 | iex
+```
+Se instala en `%LOCALAPPDATA%\Programs\Cluer`, con acceso en el menú Inicio, y abre Cluer.
+
+Los instaladores todavía no están firmados. Lo que se descarga así no lleva la marca de «descargado de
+internet», así que ni el navegador, ni macOS, ni SmartScreen lo bloquean. Puedes leer los scripts antes:
+[`install.sh`](install.sh), [`install.ps1`](install.ps1). Para una versión concreta:
+`CLUER_VERSION=vcluer-… sh` / `$env:CLUER_VERSION = "vcluer-…"`.
+
 ## Estructura
 
 ```

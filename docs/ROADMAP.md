@@ -371,6 +371,10 @@ primer arranque la app pide (o explica cómo dar) todos los permisos que necesit
 - [x] Aviso de versión nueva: al abrir y cada 6 h, `cluer-updates` lee el último release **publicado** de GitHub
       (`/releases/latest`, nunca borradores); si es más nuevo, el pie del panel muestra «⬆ Actualizar a …», que abre
       la descarga del instalador de ese sistema (lógica y tests en `use_cases/updates.rs`). Contado en «Tus datos»
+- [x] Instalación con un comando: `install.sh` (macOS y Linux, `curl … | sh`) e `install.ps1` (Windows, `irm … | iex`):
+      último release publicado, SHA-256 contra `SHA256SUMS`, sin sudo ni avisos de app sin firmar. Probados contra
+      un release falso: macOS (instala y la firma sigue válida), Ubuntu 24.04 x86_64 con `dash`, PowerShell
+      (hasta lanzar el `.exe`; ⚠️ PROBAR EN 🪟 la instalación silenciosa de Inno)
 - [ ] Actualizar sin pasar por el navegador (descargar, comprobar `SHA256SUMS` e instalar; requiere firmar)
 - [ ] Aviso legal en el onboarding (consentimiento de grabación)
 

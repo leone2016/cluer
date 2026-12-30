@@ -17,6 +17,28 @@ The project docs are written in Spanish:
 - 🤖 Rules for AI agents: [`AGENTS.md`](AGENTS.md)
 - 🔎 Reference analysis: [`docs/referencia-cluely.md`](docs/referencia-cluely.md)
 
+## Install
+
+The easiest way. It downloads the latest **published** release, checks its SHA-256 against `SHA256SUMS`
+and installs it for your user only (no `sudo`, no admin). Run it again to update.
+
+**macOS (Apple Silicon) and Linux (x86_64)**, in a terminal:
+```bash
+curl -fsSL https://raw.githubusercontent.com/leone2016/cluer/main/install.sh | sh
+```
+macOS → `/Applications/Cluer.app`. Linux → `~/.local/bin/cluer` plus an entry in the applications menu.
+
+**Windows (x64)**, in PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/leone2016/cluer/main/install.ps1 | iex
+```
+It installs to `%LOCALAPPDATA%\Programs\Cluer`, with a Start menu entry, and opens Cluer.
+
+The builds are not signed yet. Files downloaded this way don't carry the "downloaded from the internet" mark,
+so the browser, macOS Gatekeeper and SmartScreen don't block them. Read the scripts first if you like:
+[`install.sh`](install.sh), [`install.ps1`](install.ps1). For a specific version:
+`CLUER_VERSION=vcluer-… sh` / `$env:CLUER_VERSION = "vcluer-…"`.
+
 ## Layout
 
 ```
