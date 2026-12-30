@@ -344,6 +344,9 @@ primer arranque la app pide (o explica cómo dar) todos los permisos que necesit
 - [x] Instalador Inno Setup (`packaging/windows/`: `build.ps1` + `cluer.iss`) con GTK 4 de gvsbuild (zip fijado con
       SHA-256), por usuario y sin administrador; sin consola (`windows_subsystem`). Inno y no MSI: GTK son miles de
       archivos y WiX pide declararlos uno a uno. ⚠️ **Sin probar**: se compila solo en el workflow de release
+  - [x] Sin el crate `gdk4-win32`: su 0.9 enlaza `gdk_win32_display_get_win32hcursor`, que GTK 4.24 ya no exporta
+        (fallo de enlace en el primer release). El HWND sale de `gdk_win32_surface_get_handle` por FFI
+        (`cluer-ui/src/native_handle/windows.rs`)
 - [ ] Firma de código
 ### 🐧 Linux
 - [x] AppImage (`packaging/linux/build-appimage.sh`: linuxdeploy + plugin GTK, fijados con SHA-256), compilado en

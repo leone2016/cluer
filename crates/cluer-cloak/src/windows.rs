@@ -1,4 +1,4 @@
-//! Windows (Win32). La UI extrae el HWND de la superficie GDK (`gdk4-win32`).
+//! Windows (Win32). La UI extrae el HWND de la superficie GDK (`gdk_win32_surface_get_handle`).
 //!
 //! `WDA_EXCLUDEFROMCAPTURE` requiere Windows 10 versión 2004 (build 19041) o superior.
 //! En versiones anteriores sólo existe `WDA_MONITOR` (la ventana sale en negro).

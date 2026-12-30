@@ -12,9 +12,6 @@ relm4.workspace = true
 futures.workspace = true
 tracing.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-gdk4-win32.workspace = true
-
 [target.'cfg(target_os = "linux")'.dependencies]
 gdk4-x11.workspace = true
 

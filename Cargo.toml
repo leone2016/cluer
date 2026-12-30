@@ -47,7 +47,6 @@ tokio        = { version = "1", features = ["rt-multi-thread", "macros", "sync",
 tracing      = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 relm4        = "0.9"
-gdk4-win32   = "0.9"
 gdk4-x11     = "0.9"
 objc2        = "0.6"
 objc2-app-kit    = "0.3"
