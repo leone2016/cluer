@@ -17,12 +17,12 @@ use cluer_domain::ports::SttProvider;
 mod local;
 mod soniox;
 
-pub use local::LocalProvider;
+pub use local::{LocalProvider, ModelStore, models as local_models};
 pub use soniox::SonioxProvider;
 
 /// Registro de proveedores disponibles, en el orden en que se muestran.
 pub fn providers() -> Vec<Arc<dyn SttProvider>> {
-    vec![Arc::new(SonioxProvider::default()), Arc::new(LocalProvider)]
+    vec![Arc::new(SonioxProvider::default()), Arc::new(LocalProvider::default())]
 }
 
 #[cfg(test)]

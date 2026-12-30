@@ -43,6 +43,7 @@ use crate::{
 mod captures;
 mod history;
 mod hotkeys;
+mod local_models;
 mod modes;
 mod settings;
 
@@ -66,6 +67,8 @@ pub struct AppDeps {
     /// Proveedores de transcripción y sus API keys.
     pub stt: SttCatalog,
     pub stt_settings: SttSettings,
+    /// Modelos de transcripción que se descargan a este equipo.
+    pub local_models: Arc<dyn cluer_domain::ports::LocalModelStore>,
     /// Proveedores del asistente y sus API keys.
     pub llm: LlmCatalog,
     pub llm_settings: LlmSettings,

@@ -99,6 +99,7 @@ fn main() -> std::process::ExitCode {
         modes,
         mode_repo,
         stt: SttCatalog::new(cluer_stt::providers(), secrets.clone()),
+        local_models: Arc::new(cluer_stt::ModelStore::default()),
         llm: LlmCatalog::new(cluer_llm::providers(), secrets),
         llm_settings: config.llm,
         stt_settings: config.stt,

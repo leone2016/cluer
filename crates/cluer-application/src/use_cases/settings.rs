@@ -1,6 +1,6 @@
 //! Ayudas para la pantalla de ajustes: listas de proveedores e idiomas escritos a mano.
 
-use cluer_domain::ports::{ProviderInfo, SavedModel};
+use cluer_domain::ports::{LocalModelInfo, ProviderInfo, SavedModel};
 
 /// Añade un modelo a la lista si no estaba. Devuelve `false` si ya estaba.
 pub fn add_model(list: &mut Vec<SavedModel>, m: SavedModel) -> bool {
@@ -71,6 +71,76 @@ pub fn model_choice(text: &str) -> Option<String> {
     (!t.is_empty()).then(|| t.to_owned())
 }
 
+/// Id del proveedor de transcripción local (`cluer-stt::local`).
+pub const LOCAL_STT: &str = "local";
+
+/// Qué se puede hacer con un modelo local en Ajustes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalAction {
+    /// No está: botón «Descargar» (desactivado si ya se descarga otro).
+    Download { enabled: bool },
+    /// Descargando: porcentaje.
+    Downloading(u8),
+    /// Descargado: «Usar» (o «En uso» si es el de las sesiones) y «Eliminar».
+    Ready { in_use: bool },
+}
+
+/// Fila de la sección «Modelos en este equipo».
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalModelRow {
+    pub id: String,
+    /// «Parakeet v3 · 670 MB».
+    pub title: String,
+    pub description: String,
+    pub action: LocalAction,
+}
+
+/// Filas para la lista de modelos locales. `downloading`: modelo en descarga y su avance (0..1);
+/// `default`: el modelo de transcripción predeterminado.
+pub fn local_model_rows(
+    models: &[LocalModelInfo],
+    downloading: Option<(&str, f32)>,
+    default: Option<&SavedModel>,
+) -> Vec<LocalModelRow> {
+    models
+        .iter()
+        .map(|m| {
+            let action = match downloading {
+                Some((id, progress)) if id == m.id => {
+                    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "0..=100")]
+                    let pct = (progress.clamp(0.0, 1.0) * 100.0).floor() as u8;
+                    LocalAction::Downloading(pct)
+                }
+                _ if m.installed => LocalAction::Ready {
+                    in_use: default.is_some_and(|d| d.provider == LOCAL_STT && d.model == m.id),
+                },
+                _ => LocalAction::Download { enabled: downloading.is_none() },
+            };
+            LocalModelRow {
+                id: m.id.clone(),
+                title: format!("{} · {}", m.name, size_text(m.size_mb)),
+                description: m.description.clone(),
+                action,
+            }
+        })
+        .collect()
+}
+
+/// 670 → «670 MB»; 1100 → «1,1 GB».
+pub fn size_text(mb: u32) -> String {
+    if mb >= 1000 {
+        let tenths = (mb + 50) / 100;
+        format!("{},{} GB", tenths / 10, tenths % 10)
+    } else {
+        format!("{mb} MB")
+    }
+}
+
+/// El modelo local como entrada de la lista de transcripción.
+pub fn local_saved(id: &str) -> SavedModel {
+    SavedModel { provider: LOCAL_STT.into(), model: id.into() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,6 +182,40 @@ mod tests {
         let providers = [info("deepseek", true)];
         assert_eq!(model_label(&providers, &saved("deepseek", "flash")), "deepseek · flash");
         assert_eq!(model_label(&providers, &saved("raro", "m")), "raro · m");
+    }
+
+    fn local(id: &str, installed: bool) -> LocalModelInfo {
+        LocalModelInfo {
+            id: id.into(),
+            name: id.to_uppercase(),
+            size_mb: 670,
+            description: "d".into(),
+            installed,
+        }
+    }
+
+    #[test]
+    fn local_model_rows_follow_downloads_and_the_default() {
+        let models = [local("p", true), local("c", false), local("w", false)];
+        let rows = local_model_rows(&models, None, Some(&local_saved("p")));
+        assert_eq!(rows[0].title, "P · 670 MB");
+        assert_eq!(rows[0].action, LocalAction::Ready { in_use: true });
+        assert_eq!(rows[1].action, LocalAction::Download { enabled: true });
+
+        let other = saved("soniox", "p");
+        let rows = local_model_rows(&models, Some(("c", 0.379)), Some(&other));
+        assert_eq!(rows[0].action, LocalAction::Ready { in_use: false });
+        assert_eq!(rows[1].action, LocalAction::Downloading(37));
+        assert_eq!(rows[2].action, LocalAction::Download { enabled: false }, "una descarga a la vez");
+        assert_eq!(
+            local_model_rows(&models, Some(("c", 7.0)), None)[1].action,
+            LocalAction::Downloading(100)
+        );
+
+        assert_eq!(size_text(250), "250 MB");
+        assert_eq!(size_text(1100), "1,1 GB");
+        assert_eq!(size_text(1049), "1,0 GB");
+        assert_eq!(local_saved("p"), saved("local", "p"));
     }
 
     #[test]

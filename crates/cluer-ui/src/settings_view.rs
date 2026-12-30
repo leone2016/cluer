@@ -2,6 +2,7 @@
 //! con su predeterminado, un formulario "+ Añadir modelo" (proveedor, API key y modelos
 //! buscados en la web) y el saldo o consumo de cada proveedor.
 
+use cluer_application::use_cases::settings::{LocalAction, LocalModelRow};
 use cluer_domain::{model::Secret, ports::ModelInfo};
 use relm4::{
     ComponentSender,
@@ -43,6 +44,12 @@ pub enum SettingsMsg {
     SaveLanguages(String),
     /// Guardar o no las capturas en el historial.
     SaveCaptures(bool),
+    /// Modelos locales de transcripción: descargar, avance, fin, usar y borrar.
+    LocalDownload(String),
+    LocalProgress(String, f32),
+    LocalDone(String, Result<(), String>),
+    LocalUse(String),
+    LocalRemove(String),
 }
 
 /// Controles de una familia.
@@ -67,6 +74,10 @@ pub(crate) struct FamilyWidgets {
 pub(crate) struct SettingsWidgets {
     pub(crate) llm: FamilyWidgets,
     pub(crate) stt: FamilyWidgets,
+    /// «Modelos en este equipo»: filas, aviso y versión dibujada.
+    pub(crate) local_rows: gtk::Box,
+    pub(crate) local_note: gtk::Label,
+    pub(crate) local_drawn: u64,
     pub(crate) languages: gtk::Entry,
     pub(crate) save_captures: gtk::CheckButton,
     pub(crate) note: gtk::Label,
@@ -264,6 +275,16 @@ pub(crate) fn build(into: &gtk::Box, sender: &ComponentSender<AppModel>) -> Sett
 
     into.append(&section("TRANSCRIPCIÓN"));
     let stt = family_block(into, Family::Stt, sender);
+    into.append(&section("MODELOS EN ESTE EQUIPO"));
+    into.append(&small(
+        "Transcriben sin internet ni API key. Cluer no trae ninguno: se descargan una vez desde \
+         Hugging Face (o se copian de otra app que ya los tenga) y se comprueba cada archivo.",
+        "cluer-status",
+    ));
+    let local_rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    into.append(&local_rows);
+    let local_note = small("", "cluer-status");
+    into.append(&local_note);
     let languages =
         gtk::Entry::builder().placeholder_text("es, en").css_classes(["cluer-field-entry"]).build();
     let save = pill("Guardar idiomas");
@@ -292,7 +313,18 @@ pub(crate) fn build(into: &gtk::Box, sender: &ComponentSender<AppModel>) -> Sett
     into.append(&note);
     let location = small("", "cluer-status");
     into.append(&location);
-    SettingsWidgets { llm, stt, languages, save_captures, note, location, filled: 0 }
+    SettingsWidgets {
+        llm,
+        stt,
+        local_rows,
+        local_note,
+        local_drawn: 0,
+        languages,
+        save_captures,
+        note,
+        location,
+        filled: 0,
+    }
 }
 
 /// Fila de un modelo guardado: nombre, "Predeterminado"/"Usar" y quitar.
@@ -326,6 +358,49 @@ pub(crate) fn saved_row(
     remove.connect_clicked(move |_| send(&s, SettingsMsg::Remove(family, idx)));
     row.append(&remove);
     row
+}
+
+/// Fila de un modelo local: nombre y tamaño, descripción y su botón (o el avance de la descarga).
+pub(crate) fn local_row(row: &LocalModelRow, sender: &ComponentSender<AppModel>) -> gtk::Box {
+    let b = gtk::Box::builder().spacing(10).css_classes(["cluer-perm-row"]).build();
+    let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
+    text.append(
+        &gtk::Label::builder().label(&row.title).xalign(0.0).css_classes(["cluer-perm-title"]).build(),
+    );
+    text.append(&small(&row.description, "cluer-status"));
+    b.append(&text);
+    let button = |label: &str, msg: fn(String) -> SettingsMsg| {
+        let btn = pill(label);
+        let (s, id) = (sender.clone(), row.id.clone());
+        btn.connect_clicked(move |_| send(&s, msg(id.clone())));
+        btn
+    };
+    match row.action {
+        LocalAction::Download { enabled } => {
+            let get = button("Descargar", SettingsMsg::LocalDownload);
+            get.set_sensitive(enabled);
+            b.append(&get);
+        }
+        LocalAction::Downloading(pct) => {
+            let bar = gtk::ProgressBar::builder()
+                .fraction(f64::from(pct) / 100.0)
+                .text(format!("{pct} %"))
+                .show_text(true)
+                .valign(gtk::Align::Center)
+                .width_request(120)
+                .build();
+            b.append(&bar);
+        }
+        LocalAction::Ready { in_use } => {
+            if in_use {
+                b.append(&gtk::Label::builder().label("● En uso").css_classes(["cluer-ok"]).build());
+            } else {
+                b.append(&button("Usar", SettingsMsg::LocalUse));
+            }
+            b.append(&button("Eliminar", SettingsMsg::LocalRemove));
+        }
+    }
+    b
 }
 
 /// Cambia las opciones de una lista sin perder la referencia al modelo.

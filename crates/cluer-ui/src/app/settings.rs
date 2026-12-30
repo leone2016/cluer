@@ -21,7 +21,7 @@ use crate::{
 #[derive(Debug, Default)]
 pub(crate) struct FamilyState {
     providers: Vec<ProviderInfo>,
-    saved: Vec<SavedModel>,
+    pub(super) saved: Vec<SavedModel>,
     form_open: bool,
     /// Proveedor elegido en el formulario.
     form_idx: usize,
@@ -32,20 +32,27 @@ pub(crate) struct FamilyState {
     /// Saldo por proveedor: nombre y líneas (o error).
     accounts: Vec<(String, Result<Vec<String>, String>)>,
     /// Sube cuando hay que volver a dibujar la lista, los modelos o el saldo.
-    rev: u64,
+    pub(super) rev: u64,
 }
 
 /// Lo que muestra la página de ajustes.
 #[derive(Debug, Default)]
 pub(crate) struct SettingsState {
     llm: FamilyState,
-    stt: FamilyState,
+    pub(super) stt: FamilyState,
     /// Resultado de la última acción ("Guardado", error…).
     note: String,
     /// Sube cada vez que se abre la página: entonces se rellena el formulario.
     rev: u64,
     /// Guardar las capturas en el historial.
     pub(super) save_captures: bool,
+    /// Modelos locales de transcripción (catálogo y si están descargados).
+    pub(super) local: Vec<cluer_domain::ports::LocalModelInfo>,
+    /// Modelo que se está descargando y su avance (0..1).
+    pub(super) downloading: Option<(String, f32)>,
+    pub(super) local_note: String,
+    /// Sube cuando hay que volver a dibujar la lista de modelos locales.
+    pub(super) local_rev: u64,
 }
 
 impl SettingsState {
@@ -83,7 +90,7 @@ fn model_text(m: &ModelInfo) -> String {
 }
 
 impl AppModel {
-    fn family(&mut self, f: Family) -> &mut FamilyState {
+    pub(super) fn family(&mut self, f: Family) -> &mut FamilyState {
         match f {
             Family::Llm => &mut self.settings.llm,
             Family::Stt => &mut self.settings.stt,
@@ -116,7 +123,7 @@ impl AppModel {
         }
     }
 
-    fn set_default(&mut self, f: Family, m: &SavedModel) {
+    pub(super) fn set_default(&mut self, f: Family, m: &SavedModel) {
         match f {
             Family::Llm => {
                 self.deps.llm_settings.provider = Some(m.provider.clone());
@@ -146,6 +153,7 @@ impl AppModel {
         }
         self.settings.note.clear();
         self.settings.rev += 1;
+        self.refresh_local();
         self.view = PanelView::Settings;
         self.flags.panel_closed = false;
     }
@@ -246,6 +254,11 @@ impl AppModel {
                     });
                 }
             }
+            SettingsMsg::LocalDownload(id) => self.download_local(id, sender),
+            SettingsMsg::LocalProgress(id, p) => self.local_progress(id, p),
+            SettingsMsg::LocalDone(id, result) => self.local_done(&id, result),
+            SettingsMsg::LocalUse(id) => self.use_local(&id),
+            SettingsMsg::LocalRemove(id) => self.remove_local(&id),
             SettingsMsg::SaveLanguages(text) => {
                 let langs = parse_languages(&text);
                 if langs.is_empty() {
@@ -258,7 +271,7 @@ impl AppModel {
         }
     }
 
-    fn saved_note(&mut self, ok: &str) {
+    pub(super) fn saved_note(&mut self, ok: &str) {
         self.settings.note = match self.save_config() {
             Ok(()) => ok.into(),
             Err(e) => format!("Se aplicó, pero no se pudo guardar en disco: {e}"),
@@ -339,7 +352,7 @@ impl AppModel {
         self.saved_note("Modelo añadido. Pulsa «Usar» para hacerlo el predeterminado.");
     }
 
-    fn remove_model(&mut self, f: Family, idx: usize) {
+    pub(super) fn remove_model(&mut self, f: Family, idx: usize) {
         let current = self.current_default(f);
         let fs = self.family(f);
         let Some(next) = remove_model(&mut fs.saved, idx, current.as_ref()) else { return };
@@ -466,6 +479,7 @@ impl AppModel {
         }
         self.draw_family(Family::Llm, &mut sw.llm, sender);
         self.draw_family(Family::Stt, &mut sw.stt, sender);
+        self.draw_local(sw, sender);
         sw.note.set_label(&st.note);
     }
 }

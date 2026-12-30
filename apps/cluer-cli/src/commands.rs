@@ -39,7 +39,7 @@ pub(crate) fn list<P: ?Sized + Provider>(catalog: &ProviderCatalog<P>, out: Out<
         } else {
             "listo".into()
         };
-        writeln!(out, "{:<10} {:<16} {kind:<6} {state}", p.id, p.name).map_err(|e| e.to_string())?;
+        writeln!(out, "{:<10} {:<30} {kind:<6} {state}", p.id, p.name).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -223,7 +223,7 @@ mod tests {
         list(&c, &mut out).unwrap();
         let listing = text(std::mem::take(&mut out));
         assert!(listing.contains("soniox") && listing.contains("sin clave"));
-        assert!(listing.contains("próximamente"));
+        assert!(listing.lines().any(|l| l.starts_with("local ") && l.ends_with("listo")), "{listing}");
 
         save_key(&c, "soniox", &Secret::new("sk-1"), &mut out).unwrap();
         list(&c, &mut out).unwrap();

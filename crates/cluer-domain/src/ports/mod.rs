@@ -7,6 +7,7 @@ pub mod cloak;
 pub mod config;
 pub mod hotkeys;
 pub mod llm;
+pub mod local_models;
 pub mod permissions;
 pub mod provider;
 pub mod screen;
@@ -19,6 +20,7 @@ pub use cloak::{Area, CloakCapabilities, CloakFeature, RawWindow, Support, Windo
 pub use config::{AppConfig, ConfigStore, SavedModel};
 pub use hotkeys::{Direction, GlobalHotkeys, HotkeyAction, HotkeyBinding, HotkeyHandler};
 pub use llm::{ChatMessage, ChatRole, LlmClient, LlmProvider, LlmRequest, LlmSettings, TokenStream};
+pub use local_models::{DownloadProgress, LocalModelInfo, LocalModelStore};
 pub use permissions::{Permission, PermissionChecker, PermissionStatus};
 pub use provider::{AccountInfo, ModelInfo, Provider, ProviderInfo, ProviderKind};
 pub use screen::ScreenCapturer;

@@ -141,7 +141,17 @@ Leyenda de plataformas: 🍎 macOS · 🪟 Windows · 🐧X Linux X11 · 🐧W L
 - [x] Runtime `tokio`: el de `relm4` (`relm4::spawn`); los eventos vuelven a la UI con `sender.input`
 - [ ] Pantalla de ajustes: elegir proveedor, idiomas y guardar la clave (usa `SttCatalog`)
 - [ ] `cluer-stt::deepgram` (siguiente proveedor en la nube)
-- [ ] `cluer-stt::local`: modelo local (Parakeet v3 con sherpa-onnx, o whisper.cpp)
+- [x] `cluer-stt::local`: Parakeet v3 (onnx-asr int8) con `parakeet-rs`; detector de voz + parciales cada 1 s +
+      final tras 0,7 s de pausa; un modelo en memoria para los dos canales. Probado con la CLI (`--wav`) 2026-12-29
+- [x] Ajustes → «Modelos en este equipo»: Descargar (con avance) / Usar / Eliminar. Puerto `LocalModelStore`;
+      `cluer-stt::local::download` baja de Hugging Face con revisión fija (+ anteriores de respaldo), tamaño y
+      SHA-256 por archivo (`.part` → nombre final solo si el hash cuadra), o copia de Freefall/Handy si ya lo tienen.
+      Cluer usa solo su carpeta (`<datos>/cluer/models`); nunca toca la de otras apps
+- [ ] ⚠️ Probar la descarga desde Ajustes en 🍎 (copia desde Freefall) y en un equipo sin el modelo (Hugging Face)
+- [ ] ⚠️ Prueba real en una sesión (micrófono + audio del sistema) con el modelo local
+- [x] Más modelos locales: Canary 180M Flash (`local/canary.rs`) y Whisper Small/Turbo q4 (`local/whisper.rs`,
+      `mel.rs`, `whisper_tokens.rs`) sobre ONNX Runtime en la CPU; parciales por modelo
+- [ ] ⚠️ Probar Canary y Whisper en una sesión real (micro + audio del sistema)
 - [x] Conectar `take_frame_receivers()` → `metered` (medidor) → `start_transcription` → `LiveTranscript`
 - [x] Panel de transcripción en vivo en la UI (Yo / Ellos, los parciales en gris)
 - [x] Filtro de eco: lo que el micrófono oye de los altavoces no se transcribe como "Yo" (`echo.rs`)

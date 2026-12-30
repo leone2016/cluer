@@ -46,6 +46,7 @@ uso: cluer-cli <stt|llm> <comando>  ·  cluer-cli permisos
 
   stt probar [opciones]                transcribe en tiempo real hasta pulsar Ctrl+C
       --proveedor <id>                 por defecto: soniox
+      --modelo <id>                    p. ej. whisper-small (local); por defecto: el recomendado
       --idiomas <es,en>                idiomas esperados, por defecto: es,en
       --wav <archivo>                  usa un archivo WAV en lugar del micrófono
 
@@ -114,6 +115,7 @@ fn parse_test(opts: &[&str]) -> Result<Command, String> {
         let value = it.next().ok_or_else(|| format!("falta el valor de {flag}"))?;
         match *flag {
             "--proveedor" => settings.provider = (*value).to_string(),
+            "--modelo" => settings.model = Some((*value).to_string()),
             "--idiomas" => {
                 settings.language_hints =
                     value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
@@ -167,12 +169,13 @@ mod tests {
     #[test]
     fn parses_test_options() {
         let Ok(Command::Test { settings, source }) =
-            p("stt probar --idiomas es,,pt --wav a.wav --proveedor x")
+            p("stt probar --idiomas es,,pt --wav a.wav --proveedor x --modelo m")
         else {
             panic!("esperaba Test");
         };
         assert_eq!(settings.language_hints, ["es", "pt"]);
         assert_eq!(settings.provider, "x");
+        assert_eq!(settings.model.as_deref(), Some("m"));
         assert_eq!(source, Source::Wav("a.wav".into()));
         assert!(matches!(p("stt probar"), Ok(Command::Test { source: Source::Microphone, .. })));
         assert!(p("stt probar --wav").is_err());
